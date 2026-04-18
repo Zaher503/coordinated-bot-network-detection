@@ -1,17 +1,25 @@
 """
 data_loader.py
 ==============
-Loads, unzips, and normalises the three IU Bot Repository datasets into a
+Loads, unzips, and normalises all five bot-detection datasets into a
 consistent DataFrame format:
 
     user_id (str) | label (int: 1=bot, 0=human) | <feature columns>
 
 Datasets handled
 ----------------
-* cresci-2017   – multiple sub-folders, each a CSV of accounts + tweets
-* caverlee-2011 – content_polluters/ and legitimate_users/ with
-                  social_honeypot_dataset files
-* varol-2017    – simple .dat.gz of user_id TAB label (0/1)
+IU Bot Repository (public direct download):
+  * cresci-2017   – multiple sub-folders, each a CSV of accounts + tweets
+  * caverlee-2011 – content_polluters/ and legitimate_users/ text files
+  * varol-2017    – simple .dat.gz of user_id TAB label (0/1)
+
+Request-access datasets (must be downloaded manually):
+  * twibot-20     – train.json / dev.json / test.json, each user has
+                    'ID', 'profile', 'tweet', 'neighbor', 'label' fields
+  * twibot-22     – user.json + label.csv + edge.csv (+ optional split.csv)
+
+Kaggle (requires Kaggle API token):
+  * kaggle-twitter-bot – CSV with account metadata + 'account_type' label
 """
 
 from __future__ import annotations
@@ -314,24 +322,392 @@ def load_varol2017(gz_path: Optional[Path] = None) -> pd.DataFrame:
 #  Unified loader
 # ─────────────────────────────────────────────────────────────────────────────
 
+# ─────────────────────────────────────────────────────────────────────────────
+#  TwiBot-20
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _parse_twibot20_file(path: Path, label_required: bool = True) -> pd.DataFrame:
+    """Parse one TwiBot-20 JSON split file (train/dev/test/support)."""
+    import json
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as e:
+        logger.warning(f"  Could not read {path}: {e}")
+        return pd.DataFrame()
+
+    rows = []
+    for user in data:
+        uid = str(user.get("ID", "")).strip()
+        if not uid:
+            continue
+
+        raw_label = user.get("label", None)
+        if raw_label is None:
+            if label_required:
+                continue  # skip unlabelled support-set users
+            label = -1
+        else:
+            label = 1 if str(raw_label) == "1" else 0
+
+        profile = user.get("profile") or {}
+        if isinstance(profile, str):
+            try:
+                import json as _json
+                profile = _json.loads(profile)
+            except Exception:
+                profile = {}
+
+        row = {
+            "user_id": uid,
+            "label": label,
+            "dataset": "twibot-20",
+            "statuses_count":   _safe_int(profile.get("statuses_count", 0)),
+            "followers_count":  _safe_int(profile.get("followers_count", 0)),
+            "friends_count":    _safe_int(profile.get("friends_count", 0)),
+            "favourites_count": _safe_int(profile.get("favourites_count", 0)),
+            "listed_count":     _safe_int(profile.get("listed_count", 0)),
+            "account_age_days": _account_age_days(profile.get("created_at", "")),
+            "default_profile":  int(bool(profile.get("default_profile", False))),
+            "default_profile_image": int(bool(profile.get("default_profile_image", False))),
+            "geo_enabled":  int(bool(profile.get("geo_enabled", False))),
+            "verified":     int(bool(profile.get("verified", False))),
+            "protected":    int(bool(profile.get("protected", False))),
+        }
+        rows.append(row)
+
+    return pd.DataFrame(rows) if rows else pd.DataFrame()
+
+
+def load_twibot20(data_dir: Optional[Path] = None) -> pd.DataFrame:
+    """
+    Load TwiBot-20 from the directory containing train.json, dev.json, test.json.
+
+    Access: email shangbin@cs.washington.edu — then place files in data/raw/twibot-20/
+    """
+    data_dir = data_dir or (RAW_DIR / "twibot-20")
+    if not data_dir.exists():
+        logger.warning(f"TwiBot-20 directory not found at {data_dir}")
+        return pd.DataFrame()
+
+    logger.info(f"Loading TwiBot-20 from {data_dir} …")
+    frames: List[pd.DataFrame] = []
+    for split in ("train.json", "dev.json", "test.json"):
+        path = data_dir / split
+        if path.exists():
+            logger.info(f"  Parsing {split} …")
+            df = _parse_twibot20_file(path, label_required=True)
+            if not df.empty:
+                frames.append(df)
+        else:
+            logger.debug(f"  {split} not found, skipping.")
+
+    if not frames:
+        logger.warning("TwiBot-20: no labelled split files found.")
+        return pd.DataFrame()
+
+    df = pd.concat(frames, ignore_index=True).drop_duplicates("user_id")
+    logger.info(f"TwiBot-20 loaded: {len(df)} users "
+                f"({df['label'].sum()} bots / {(df['label']==0).sum()} humans)")
+    return df
+
+
+def load_twibot20_edges(data_dir: Optional[Path] = None) -> pd.DataFrame:
+    """
+    Extract follow edges from TwiBot-20 'neighbor' fields.
+    Returns DataFrame: source, target, edge_type
+    """
+    import json
+    data_dir = data_dir or (RAW_DIR / "twibot-20")
+    if not data_dir.exists():
+        return pd.DataFrame(columns=["source", "target", "edge_type"])
+
+    edges: List[tuple] = []
+    for split in ("train.json", "dev.json", "test.json", "support.json"):
+        path = data_dir / split
+        if not path.exists():
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            for user in data:
+                uid = str(user.get("ID", "")).strip()
+                neighbor = user.get("neighbor") or {}
+                if isinstance(neighbor, dict):
+                    for nid in neighbor.get("following", []) or []:
+                        edges.append((uid, str(nid), "follows"))
+                    for nid in neighbor.get("follower", []) or []:
+                        edges.append((str(nid), uid, "follows"))
+        except Exception as e:
+            logger.warning(f"  Edge parse error for {split}: {e}")
+
+    if not edges:
+        return pd.DataFrame(columns=["source", "target", "edge_type"])
+
+    df = pd.DataFrame(edges, columns=["source", "target", "edge_type"]).drop_duplicates()
+    logger.info(f"TwiBot-20 edges: {len(df)} follow relationships extracted.")
+    return df
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  TwiBot-22
+# ─────────────────────────────────────────────────────────────────────────────
+
+def load_twibot22(data_dir: Optional[Path] = None) -> pd.DataFrame:
+    """
+    Load TwiBot-22 from the directory containing:
+      user.json  — user profiles
+      label.csv  — columns: id, label  (bot/human)
+      split.csv  — columns: id, split  (train/val/test)
+
+    Access: email shangbin@cs.washington.edu — then place files in data/raw/twibot-22/
+    """
+    import json
+    data_dir = data_dir or (RAW_DIR / "twibot-22")
+    if not data_dir.exists():
+        logger.warning(f"TwiBot-22 directory not found at {data_dir}")
+        return pd.DataFrame()
+
+    user_path  = data_dir / "user.json"
+    label_path = data_dir / "label.csv"
+
+    if not user_path.exists() or not label_path.exists():
+        logger.warning("TwiBot-22: user.json or label.csv not found.")
+        return pd.DataFrame()
+
+    logger.info(f"Loading TwiBot-22 from {data_dir} …")
+
+    # Labels
+    label_df = pd.read_csv(label_path, dtype=str)
+    label_df.columns = [c.strip().lower() for c in label_df.columns]
+    label_df = label_df.rename(columns={"id": "user_id"})
+    label_df["label"] = label_df["label"].map(
+        lambda x: 1 if str(x).strip().lower() in ("1", "bot") else 0
+    )
+    label_map = dict(zip(label_df["user_id"].astype(str), label_df["label"]))
+
+    # User profiles
+    try:
+        with open(user_path, "r", encoding="utf-8") as f:
+            users = json.load(f)
+    except Exception as e:
+        logger.warning(f"  Could not read user.json: {e}")
+        return pd.DataFrame()
+
+    rows = []
+    for user in users:
+        uid = str(user.get("id", user.get("ID", ""))).strip()
+        if not uid or uid not in label_map:
+            continue
+
+        rows.append({
+            "user_id":  uid,
+            "label":    label_map[uid],
+            "dataset":  "twibot-22",
+            "statuses_count":   _safe_int(user.get("public_metrics", {}).get("tweet_count",
+                                           user.get("statuses_count", 0))),
+            "followers_count":  _safe_int(user.get("public_metrics", {}).get("followers_count",
+                                           user.get("followers_count", 0))),
+            "friends_count":    _safe_int(user.get("public_metrics", {}).get("following_count",
+                                           user.get("friends_count", 0))),
+            "favourites_count": _safe_int(user.get("favourites_count", 0)),
+            "listed_count":     _safe_int(user.get("public_metrics", {}).get("listed_count",
+                                           user.get("listed_count", 0))),
+            "account_age_days": _account_age_days(user.get("created_at", "")),
+            "default_profile":  int(bool(user.get("default_profile", False))),
+            "default_profile_image": int(bool(user.get("default_profile_image", False))),
+            "geo_enabled":  int(bool(user.get("geo_enabled", False))),
+            "verified":     int(bool(user.get("verified", False))),
+            "protected":    int(bool(user.get("protected", False))),
+        })
+
+    if not rows:
+        logger.warning("TwiBot-22: no labelled users parsed.")
+        return pd.DataFrame()
+
+    df = pd.DataFrame(rows).drop_duplicates("user_id")
+    logger.info(f"TwiBot-22 loaded: {len(df)} users "
+                f"({df['label'].sum()} bots / {(df['label']==0).sum()} humans)")
+    return df
+
+
+def load_twibot22_edges(data_dir: Optional[Path] = None) -> pd.DataFrame:
+    """
+    Load TwiBot-22 follow edges from edge.csv.
+    edge.csv columns: source_id, relation, target_id
+    """
+    data_dir = data_dir or (RAW_DIR / "twibot-22")
+    edge_path = data_dir / "edge.csv"
+    if not edge_path.exists():
+        logger.warning("TwiBot-22 edge.csv not found.")
+        return pd.DataFrame(columns=["source", "target", "edge_type"])
+
+    logger.info("Loading TwiBot-22 edges …")
+    df = pd.read_csv(edge_path, dtype=str)
+    df.columns = [c.strip().lower() for c in df.columns]
+
+    # Normalise column names (source_id / target_id or src / dst)
+    src_col = next((c for c in df.columns if "source" in c or c == "src"), None)
+    tgt_col = next((c for c in df.columns if "target" in c or c == "dst"), None)
+    rel_col = next((c for c in df.columns if "rel" in c or "type" in c), None)
+
+    if not src_col or not tgt_col:
+        logger.warning("TwiBot-22 edge.csv: cannot identify source/target columns.")
+        return pd.DataFrame(columns=["source", "target", "edge_type"])
+
+    out = pd.DataFrame({
+        "source": df[src_col].astype(str),
+        "target": df[tgt_col].astype(str),
+        "edge_type": df[rel_col].astype(str) if rel_col else "follows",
+    }).drop_duplicates()
+    # Keep only 'follow' type edges
+    out = out[out["edge_type"].str.lower().str.contains("follow", na=False)]
+    logger.info(f"TwiBot-22 edges: {len(out)} follow relationships.")
+    return out
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Kaggle Twitter Bot Detection
+# ─────────────────────────────────────────────────────────────────────────────
+
+def load_kaggle_twitter_bot(
+    csv_path: Optional[Path] = None,
+) -> pd.DataFrame:
+    """
+    Load the Kaggle Twitter Bot Detection CSV dataset.
+
+    Expected file: data/raw/kaggle-twitter-bot/twitter_human_bots_dataset.csv
+    (or any CSV with columns: account_type, followers_count, friends_count, etc.)
+
+    Download via Kaggle CLI:
+        kaggle datasets download -d davidmartngutierrez/twitter-bots-accounts
+        unzip twitter-bots-accounts.zip -d data/raw/kaggle-twitter-bot/
+    """
+    if csv_path is None:
+        # Try common filenames
+        candidates = [
+            RAW_DIR / "kaggle-twitter-bot" / "twitter_human_bots_dataset.csv",
+            RAW_DIR / "kaggle-twitter-bot" / "twitter_bots_accounts.csv",
+            RAW_DIR / "kaggle-twitter-bot" / "bots_data.csv",
+        ]
+        for candidate in candidates:
+            if candidate.exists():
+                csv_path = candidate
+                break
+
+    if csv_path is None or not csv_path.exists():
+        # Also try any CSV inside the directory
+        kaggle_dir = RAW_DIR / "kaggle-twitter-bot"
+        if kaggle_dir.exists():
+            csvs = list(kaggle_dir.glob("*.csv"))
+            if csvs:
+                csv_path = csvs[0]
+                logger.info(f"  Using Kaggle CSV: {csv_path.name}")
+
+    if csv_path is None or not csv_path.exists():
+        logger.warning("Kaggle Twitter Bot dataset not found in data/raw/kaggle-twitter-bot/")
+        return pd.DataFrame()
+
+    logger.info(f"Loading Kaggle Twitter Bot dataset from {csv_path} …")
+    try:
+        df = pd.read_csv(csv_path, dtype=str, low_memory=False)
+    except Exception as e:
+        logger.warning(f"  Could not read Kaggle CSV: {e}")
+        return pd.DataFrame()
+
+    df.columns = [c.strip().lower().replace(" ", "_") for c in df.columns]
+
+    # Identify user_id column
+    id_col = next((c for c in df.columns
+                   if c in ("id", "user_id", "userid", "user_id:1", "id_str")), None)
+    if id_col:
+        df = df.rename(columns={id_col: "user_id"})
+    else:
+        df["user_id"] = df.index.astype(str)
+    df["user_id"] = df["user_id"].astype(str).str.strip()
+
+    # Identify label column
+    label_col = next((c for c in df.columns
+                      if c in ("account_type", "label", "bot", "is_bot", "class",
+                                "target", "type")), None)
+    if label_col:
+        df["label"] = df[label_col].apply(
+            lambda x: 1 if str(x).strip().lower() in ("bot", "1", "true", "yes", "spam")
+            else 0
+        )
+    else:
+        logger.warning("  No label column found in Kaggle CSV.")
+        df["label"] = -1
+
+    df["dataset"] = "kaggle-twitter-bot"
+
+    # Numeric features
+    for col in ("statuses_count", "followers_count", "friends_count",
+                "favourites_count", "listed_count"):
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0).astype(int)
+        else:
+            df[col] = 0
+
+    if "created_at" in df.columns:
+        df["account_age_days"] = df["created_at"].apply(_account_age_days)
+    elif "account_created_at" in df.columns:
+        df["account_age_days"] = df["account_created_at"].apply(_account_age_days)
+    else:
+        df["account_age_days"] = np.nan
+
+    for col in ("default_profile", "default_profile_image", "geo_enabled",
+                "verified", "protected"):
+        if col in df.columns:
+            df[col] = (df[col].astype(str).str.lower().isin(
+                ["true", "1", "yes"]
+            )).astype(int)
+        else:
+            df[col] = 0
+
+    keep = ["user_id", "label", "dataset",
+            "statuses_count", "followers_count", "friends_count",
+            "favourites_count", "listed_count", "account_age_days",
+            "default_profile", "default_profile_image", "geo_enabled",
+            "verified", "protected"]
+
+    df = df[keep].drop_duplicates("user_id")
+    labeled = df[df["label"] != -1]
+    logger.info(f"Kaggle Twitter Bot loaded: {len(df)} users "
+                f"({labeled['label'].sum()} bots / "
+                f"{(labeled['label']==0).sum()} humans)")
+    return df
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Unified loader  (updated to include all five datasets)
+# ─────────────────────────────────────────────────────────────────────────────
+
 def load_all(
     cresci_path: Optional[Path] = None,
     caverlee_path: Optional[Path] = None,
     varol_path: Optional[Path] = None,
-    prefer_dataset: Optional[str] = None,  # "cresci", "caverlee", "varol"
+    twibot20_dir: Optional[Path] = None,
+    twibot22_dir: Optional[Path] = None,
+    kaggle_path: Optional[Path] = None,
+    prefer_dataset: Optional[str] = None,
 ) -> pd.DataFrame:
     """
     Load all available datasets and return a merged DataFrame.
 
     Parameters
     ----------
-    prefer_dataset : if set, only that dataset is loaded (useful when RAM
-                     is limited or when cross-validating on one dataset).
+    prefer_dataset : if set, only that dataset is loaded.
+                     Choices: 'cresci', 'caverlee', 'varol',
+                              'twibot20', 'twibot22', 'kaggle'
     """
     loaders = {
-        "cresci": (load_cresci2017, cresci_path),
-        "caverlee": (load_caverlee2011, caverlee_path),
-        "varol": (load_varol2017, varol_path),
+        "cresci":   (load_cresci2017,        cresci_path),
+        "caverlee": (load_caverlee2011,      caverlee_path),
+        "varol":    (load_varol2017,         varol_path),
+        "twibot20": (load_twibot20,          twibot20_dir),
+        "twibot22": (load_twibot22,          twibot22_dir),
+        "kaggle":   (load_kaggle_twitter_bot, kaggle_path),
     }
 
     if prefer_dataset:
@@ -349,7 +725,6 @@ def load_all(
         return pd.DataFrame()
 
     combined = pd.concat(frames, ignore_index=True)
-    # De-duplicate across datasets, keeping first occurrence
     combined = combined.drop_duplicates("user_id")
     logger.info(f"All datasets combined: {len(combined)} users "
                 f"({combined['label'].sum()} bots / "

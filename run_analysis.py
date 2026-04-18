@@ -31,7 +31,9 @@ import pandas as pd
 
 from src.data_loader import (
     load_all, load_cresci2017, load_caverlee2011, load_varol2017,
+    load_twibot20, load_twibot22, load_kaggle_twitter_bot,
     load_cresci_follow_edges, load_caverlee_follow_edges,
+    load_twibot20_edges, load_twibot22_edges,
 )
 from src.graph_builder import build_graph, largest_weakly_connected
 from src.centrality import compute_centrality, summary_stats, top_nodes
@@ -54,7 +56,9 @@ logger = logging.getLogger(__name__)
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Twitter Bot Detection Analysis")
     p.add_argument(
-        "--dataset", choices=["all", "cresci", "caverlee", "varol"],
+        "--dataset",
+        choices=["all", "cresci", "caverlee", "varol",
+                 "twibot20", "twibot22", "kaggle"],
         default="all", help="Which dataset(s) to use."
     )
     p.add_argument(
@@ -91,20 +95,46 @@ def main() -> None:
 
     if args.dataset == "all":
         users_df = load_all()
-        cresci_edges = load_cresci_follow_edges()
-        caverlee_edges = load_caverlee_follow_edges()
+        cresci_edges    = load_cresci_follow_edges()
+        caverlee_edges  = load_caverlee_follow_edges()
+        twibot20_edges  = load_twibot20_edges()
+        twibot22_edges  = load_twibot22_edges()
     elif args.dataset == "cresci":
-        users_df = load_cresci2017()
-        cresci_edges = load_cresci_follow_edges()
+        users_df       = load_cresci2017()
+        cresci_edges   = load_cresci_follow_edges()
         caverlee_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot20_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot22_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
     elif args.dataset == "caverlee":
-        users_df = load_caverlee2011()
-        cresci_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        users_df       = load_caverlee2011()
+        cresci_edges   = pd.DataFrame(columns=["source", "target", "edge_type"])
         caverlee_edges = load_caverlee_follow_edges()
-    else:  # varol
-        users_df = load_varol2017()
-        cresci_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot20_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot22_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+    elif args.dataset == "twibot20":
+        users_df       = load_twibot20()
+        cresci_edges   = pd.DataFrame(columns=["source", "target", "edge_type"])
         caverlee_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot20_edges = load_twibot20_edges()
+        twibot22_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+    elif args.dataset == "twibot22":
+        users_df       = load_twibot22()
+        cresci_edges   = pd.DataFrame(columns=["source", "target", "edge_type"])
+        caverlee_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot20_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot22_edges = load_twibot22_edges()
+    elif args.dataset == "kaggle":
+        users_df       = load_kaggle_twitter_bot()
+        cresci_edges   = pd.DataFrame(columns=["source", "target", "edge_type"])
+        caverlee_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot20_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot22_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+    else:  # varol
+        users_df       = load_varol2017()
+        cresci_edges   = pd.DataFrame(columns=["source", "target", "edge_type"])
+        caverlee_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot20_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
+        twibot22_edges = pd.DataFrame(columns=["source", "target", "edge_type"])
 
     if users_df.empty:
         logger.error("No user data loaded. Check that dataset files exist in data/raw/")
@@ -119,7 +149,9 @@ def main() -> None:
     logger.info("STEP 2 — Building graph")
     logger.info("=" * 60)
 
-    G = build_graph(users_df, cresci_edges, caverlee_edges,
+    G = build_graph(users_df,
+                    cresci_edges, caverlee_edges,
+                    twibot20_edges, twibot22_edges,
                     synthetic_fallback=True, max_nodes=max_nodes)
     logger.info(
         f"Graph: {G.number_of_nodes()} nodes, {G.number_of_edges()} edges"

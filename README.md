@@ -7,7 +7,7 @@ California State University, Long Beach
 
 ## Overview
 
-This project investigates how automated bot accounts organize and interact within Twitter networks to amplify content and manipulate online discourse. Using publicly available, labeled datasets from the Indiana University Bot Repository, we model the Twitter platform as a directed graph where nodes represent accounts and edges represent follow relationships.
+This project investigates how automated bot accounts organize and interact within Twitter networks to amplify content and manipulate online discourse. Using publicly available and request-access labeled datasets, we model Twitter as a directed graph where nodes represent accounts and edges represent follow relationships.
 
 We apply a multi-layered analysis pipeline:
 - **Network structure** — degree, betweenness centrality, and clustering coefficients to characterize bot vs. human behavior
@@ -38,25 +38,25 @@ The result is a reproducible, end-to-end Python pipeline that identifies coordin
 
 ## Datasets
 
-All datasets sourced from the [Indiana University Bot Repository](https://botometer.osome.iu.edu/bot-repository/). **Not included in this repo** (too large — download separately).
+This project uses **five labeled datasets** across two access tiers.
+
+### Tier 1 — Public Direct Download (IU Bot Repository)
 
 | Dataset | Description | Size |
 |---------|-------------|------|
-| `cresci-2017.csv.zip` | Genuine accounts + social spambots (primary dataset) | 444 MB |
-| `caverlee-2011.zip` | 22k content polluters + 19k legitimate users | 251 MB |
-| `varol-2017.dat.gz` | 2,573 annotated account IDs with bot/human labels | 15 KB |
-
-### Download
+| `cresci-2017` | Genuine accounts + 7 classes of social & traditional spambots | ~444 MB |
+| `caverlee-2011` | 22k content polluters + 19k legitimate users with tweet data | ~251 MB |
+| `varol-2017` | 2,573 annotated account IDs with bot/human labels | 15 KB |
 
 ```powershell
-# PowerShell
+# PowerShell — run from project root
 Invoke-WebRequest -Uri "https://botometer.osome.iu.edu/bot-repository/datasets/cresci-2017/cresci-2017.csv.zip" -OutFile "data\raw\cresci-2017.csv.zip" -UseBasicParsing
 Invoke-WebRequest -Uri "https://botometer.osome.iu.edu/bot-repository/datasets/caverlee-2011/caverlee-2011.zip" -OutFile "data\raw\caverlee-2011.zip" -UseBasicParsing
 Invoke-WebRequest -Uri "https://botometer.osome.iu.edu/bot-repository/datasets/varol-2017/varol-2017.dat.gz" -OutFile "data\raw\varol-2017.dat.gz" -UseBasicParsing
 ```
 
 ```bash
-# Linux/macOS
+# bash/macOS
 mkdir -p data/raw
 curl -L -o data/raw/cresci-2017.csv.zip "https://botometer.osome.iu.edu/bot-repository/datasets/cresci-2017/cresci-2017.csv.zip"
 curl -L -o data/raw/caverlee-2011.zip "https://botometer.osome.iu.edu/bot-repository/datasets/caverlee-2011/caverlee-2011.zip"
@@ -65,25 +65,105 @@ curl -L -o data/raw/varol-2017.dat.gz "https://botometer.osome.iu.edu/bot-reposi
 
 ---
 
-## Project Structure
+### Tier 2 — Request-Access Datasets (email required)
+
+#### TwiBot-20
+
+> **Access:** Email `shangbin@cs.washington.edu` from an institutional address. State your institution, advisor, and use case.  
+> **GitHub:** https://github.com/BunsenFeng/TwiBot-20
+
+TwiBot-20 contains ~230k accounts across politics, business, entertainment, and sports domains. Each user object includes profile metadata, up to 200 recent tweets, follow neighbor lists, and a bot/human label.
+
+After receiving access, place these files into `data/raw/twibot-20/`:
+```
+data/raw/twibot-20/
+├── train.json
+├── dev.json
+├── test.json
+└── support.json   (optional — unlabelled users for graph expansion)
+```
+
+**JSON structure per user:**
+```json
+{
+  "ID": "12345678",
+  "label": "1",
+  "profile": { "followers_count": 50, "friends_count": 5000, ... },
+  "tweet": [ { "full_text": "...", "retweet_count": 3 }, ... ],
+  "neighbor": { "following": ["111", "222"], "follower": ["333"] }
+}
+```
+
+---
+
+#### TwiBot-22
+
+> **Access:** Email `shangbin@cs.washington.edu` from an institutional address. State your institution, advisor, and use case.  
+> **GitHub:** https://github.com/LuoUndergradXJTU/TwiBot-22  
+> **Direct link (once access granted):** https://drive.google.com/drive/folders/1YwiOUwtl8pCd2GD97Q_WEzwEUtSPoxFs
+
+TwiBot-22 is the largest public Twitter bot detection benchmark (~1M users, ~170k labeled). It uses a multi-file schema.
+
+After receiving access, place these files into `data/raw/twibot-22/`:
+```
+data/raw/twibot-22/
+├── user.json        (user profiles)
+├── label.csv        (id, label)
+├── edge.csv         (source_id, relation, target_id)
+└── split.csv        (id, split: train/val/test)
+```
+
+---
+
+### Tier 3 — Kaggle (requires free Kaggle account)
+
+> **Dataset:** Twitter Bots Accounts  
+> **URL:** https://www.kaggle.com/datasets/davidmartngutierrez/twitter-bots-accounts  
+> **Kaggle slug:** `davidmartngutierrez/twitter-bots-accounts`
+
+#### Option A — Kaggle CLI (recommended)
+```bash
+pip install kaggle
+# Place your kaggle.json API token at ~/.kaggle/kaggle.json
+kaggle datasets download -d davidmartngutierrez/twitter-bots-accounts
+mkdir -p data/raw/kaggle-twitter-bot
+unzip twitter-bots-accounts.zip -d data/raw/kaggle-twitter-bot/
+```
+
+#### Option B — Manual browser download
+1. Go to https://www.kaggle.com/datasets/davidmartngutierrez/twitter-bots-accounts
+2. Click **Download** → extract ZIP into `data/raw/kaggle-twitter-bot/`
+
+Expected result:
+```
+data/raw/kaggle-twitter-bot/
+└── twitter_human_bots_dataset.csv
+```
+
+---
+
+### Final Expected Data Directory Structure
 
 ```
-FinalProjectCECS427/
-├── run_analysis.py           ← Main end-to-end pipeline runner
-├── requirements.txt          ← Python dependencies
-├── data/
-│   ├── raw/                  ← Downloaded dataset files (git-ignored)
-│   └── figures/              ← Generated plots (auto-created on run)
-└── src/
-    ├── __init__.py
-    ├── data_loader.py        ← Step 1: Parse & normalize all 3 datasets
-    ├── graph_builder.py      ← Step 2: Build directed NetworkX DiGraph
-    ├── centrality.py         ← Step 3: Degree, betweenness, clustering
-    ├── community.py          ← Step 4: Louvain community detection
-    ├── link_analysis.py      ← Step 5: PageRank + HITS
-    ├── bot_detector.py       ← Step 6: ML classifier + cross-validation
-    └── visualize.py          ← Step 7: 7 publication-quality figures
+data/raw/
+├── cresci-2017.csv.zip          ← IU Bot Repository (direct download)
+├── caverlee-2011.zip            ← IU Bot Repository (direct download)
+├── varol-2017.dat.gz            ← IU Bot Repository (direct download)
+├── twibot-20/                   ← Request access (email authors)
+│   ├── train.json
+│   ├── dev.json
+│   ├── test.json
+│   └── support.json
+├── twibot-22/                   ← Request access (email authors)
+│   ├── user.json
+│   ├── label.csv
+│   ├── edge.csv
+│   └── split.csv
+└── kaggle-twitter-bot/          ← Kaggle (free account required)
+    └── twitter_human_bots_dataset.csv
 ```
+
+> **Note:** `data/raw/` is `.gitignore`d — dataset files are never committed to this repository.
 
 ---
 
@@ -97,84 +177,93 @@ pip install -r requirements.txt
 
 ---
 
+## Project Structure
+
+```
+FinalProjectCECS427/
+├── run_analysis.py           ← Main end-to-end pipeline runner
+├── requirements.txt
+├── data/
+│   ├── raw/                  ← Downloaded dataset files (git-ignored)
+│   └── figures/              ← Generated plots (auto-created on run)
+└── src/
+    ├── __init__.py
+    ├── data_loader.py        ← Parsers for all 5 datasets + edge extractors
+    ├── graph_builder.py      ← Build directed NetworkX DiGraph
+    ├── centrality.py         ← Degree, betweenness, clustering metrics
+    ├── community.py          ← Louvain community detection
+    ├── link_analysis.py      ← PageRank + HITS
+    ├── bot_detector.py       ← ML classifier + cross-validation
+    └── visualize.py          ← 7 publication-quality figures
+```
+
+---
+
 ## Usage
 
-### Full analysis (all datasets, 5000-node subsample)
+### Full analysis (all available datasets)
 ```bash
 python run_analysis.py
 ```
 
-### Quick smoke test (varol-2017 only — runs in ~30 seconds)
+### Single dataset runs
 ```bash
-python run_analysis.py --dataset varol --max-nodes 0
+python run_analysis.py --dataset varol      # Quick smoke test (~30 sec)
+python run_analysis.py --dataset cresci     # IU primary dataset
+python run_analysis.py --dataset caverlee   # IU secondary dataset
+python run_analysis.py --dataset twibot20   # TwiBot-20 (requires access)
+python run_analysis.py --dataset twibot22   # TwiBot-22 (requires access)
+python run_analysis.py --dataset kaggle     # Kaggle dataset
 ```
 
-### Train on cresci-2017, evaluate on caverlee-2011 (generalization test)
+### Cross-dataset generalization test
 ```bash
 python run_analysis.py --dataset cresci --max-nodes 5000 --cross-validate-on-caverlee
 ```
 
-### CLI Options
+### CLI Flags
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--dataset` | `all` | `all`, `cresci`, `caverlee`, or `varol` |
+| `--dataset` | `all` | `all`, `cresci`, `caverlee`, `varol`, `twibot20`, `twibot22`, `kaggle` |
 | `--max-nodes` | `5000` | Subsample graph (0 = no limit) |
 | `--betweenness-k` | `500` | Approximation samples for betweenness centrality |
 | `--skip-classifier` | off | Skip ML training step |
 | `--skip-viz` | off | Skip figure generation |
-| `--cross-validate-on-caverlee` | off | Cross-dataset generalization test |
+| `--cross-validate-on-caverlee` | off | Train on cresci, test on caverlee |
 
 ---
 
 ## Analysis Pipeline
 
 ### Step 1 — Data Loading (`src/data_loader.py`)
-Parses all three datasets from their raw formats into a unified DataFrame:
+Parses all five datasets into a unified DataFrame:
 ```
 user_id | label (0=human, 1=bot) | followers_count | friends_count | statuses_count | account_age_days | ...
 ```
-Handles ZIP, CSV, `.dat.gz` formats. Normalizes column names, parses `created_at` timestamps, and extracts boolean profile flags.
+Each dataset loader handles its own format (ZIP/CSV, JSON, `.dat.gz`) and normalizes column names, timestamps, and boolean flags. The pipeline runs on whichever datasets are present — missing datasets are skipped with a warning.
 
 ### Step 2 — Graph Construction (`src/graph_builder.py`)
-Builds a directed `networkx.DiGraph` where:
-- **Nodes** = Twitter accounts with all metadata as node attributes
-- **Edges** = follow relationships extracted from dataset edge files
-
-If no edge files are present (varol-2017), a structurally-realistic synthetic follow graph is generated that mimics known bot behavior (dense bot-to-bot clusters, bots following popular humans).
+Builds a directed `networkx.DiGraph`:
+- **Nodes** = Twitter accounts with all metadata as attributes
+- **Edges** = real follow relationships from dataset edge files (TwiBot-20 neighbor lists, TwiBot-22 edge.csv, cresci/caverlee follower files)
+- If no real edges are available, a structurally-realistic synthetic graph is generated
 
 ### Step 3 — Centrality Analysis (`src/centrality.py`)
-Computes per-node:
-- **Degree centrality** — normalized degree score
-- **In-degree / Out-degree** — raw follow counts
-- **Betweenness centrality** — k-sample approximation for large graphs
-- **Clustering coefficient** — computed on undirected projection
-
-**Expected finding:** Bots show high out-degree (mass following) and near-zero clustering coefficient; humans show lower out-degree with moderate clustering.
+Computes per-node: degree centrality, in/out-degree, betweenness (k-sample approximation), and clustering coefficient. **Expected finding:** Bots have high out-degree (mass following) and near-zero clustering.
 
 ### Step 4 — Community Detection (`src/community.py`)
-Runs Louvain community detection on the undirected graph projection. For each community reports:
-- Size, bot count, human count, bot-fraction
-- Whether it is a "bot-majority cluster" (>50% bots)
-- Overall network modularity score
-
-**Expected finding:** One or more communities with >80% bot membership, corresponding to coordinated amplification networks.
+Louvain community detection on the undirected projection. Reports bot-fraction per community, modularity score, and flags bot-majority clusters (>50% bots). **Expected finding:** Dense bot-majority clusters with 80–95% bot membership.
 
 ### Step 5 — Link Analysis (`src/link_analysis.py`)
-- **PageRank** — Identifies accounts with outsized influence. Coordinated bots mutually link to inflate each other's scores.
-- **HITS** — Hub bots point to authority bot accounts. Splits the coordinated network into amplifiers (hubs) and central targets (authorities).
+- **PageRank** — bots mutually link to inflate each other's scores
+- **HITS** — hub bots point to authority bot accounts; splits the coordinated network into amplifiers and targets
 
 ### Step 6 — Bot Detection Classifier (`src/bot_detector.py`)
-Feature vector per node combines:
-- Network features: degree centrality, betweenness, clustering, PageRank, hub/authority scores, community bot-fraction
-- Account metadata: follower/friend counts, tweet count, account age, profile flags
-- Derived ratios: followers-to-friends ratio, tweets-per-day
+Feature vector per node: network metrics (degree, betweenness, clustering, PageRank, HITS, community bot-fraction) + account metadata (follower/friend counts, tweet count, account age, profile flags) + derived ratios (follower/friend ratio, tweets/day).
 
-Models trained:
-- **Logistic Regression** (baseline)
-- **Random Forest** (primary, 200 trees, class-balanced)
-
-Evaluation: 5-fold stratified cross-validation; precision, recall, F1, ROC-AUC. Optional cross-dataset generalization test (train on cresci, test on caverlee).
+Models: **Logistic Regression** (baseline) + **Random Forest** (primary, 200 trees).  
+Evaluation: 5-fold stratified cross-validation; precision, recall, F1, ROC-AUC.
 
 ### Step 7 — Visualisation (`src/visualize.py`)
 
@@ -188,50 +277,34 @@ Evaluation: 5-fold stratified cross-validation; precision, recall, F1, ROC-AUC. 
 | `subgraph_bot_vs_human.png` | Side-by-side: densest bot cluster vs. human cluster |
 | `feature_importance.png` | Random Forest feature importance bar chart |
 
-All figures saved to `data/figures/`.
-
 ---
 
-## Results Summary
-
-### Smoke Test (varol-2017, synthetic follow-graph)
+## Results Summary (varol-2017 smoke test)
 
 | Metric | Value |
 |--------|-------|
 | Nodes | 2,573 (826 bots, 1,747 humans) |
 | Communities detected | 3 |
-| Bot-majority communities | 2 (93–94% bot membership each) |
-| Classifier F1 (5-fold CV) | 1.00 (synthetic edges) |
-| Classifier AUC | 1.00 (synthetic edges) |
+| Bot-majority communities | 2 (93–94% bot membership) |
+| Classifier F1 | 1.00 (on synthetic graph — expected) |
 | Top predictive features | hub_score, out_degree, degree_centrality |
-
-> **Note:** Perfect CV scores reflect the synthetic edge structure encoding label information directly. On real follow-graphs (cresci-2017, caverlee-2011), expected F1 is ~0.85–0.93 based on published literature.
-
-### Key Structural Findings
-
-1. **Bots show high out-degree, low clustering** — consistent with mass-following strategies that do not form reciprocal social circles.
-2. **Bot-majority communities are structurally tight** — a ring-like topology with high internal edge density; human communities are more diffuse.
-3. **PageRank inflation** — bots mutually reinforce each other's scores by forming dense mutual-follow subgraphs.
-4. **HITS separation** — bot hubs drive traffic toward bot authorities; human hubs are more centrally embedded in the overall network.
 
 ---
 
 ## Proposed Detection Strategies
 
-Based on the network analysis, we propose three tiers of intervention:
-
-1. **Structural flagging** — Accounts with high out-degree, low clustering, and high hub score that fall in a bot-majority community should be automatically flagged for review.
-2. **PageRank dampening** — Reduce the amplification weight of accounts in identified bot clusters so their retweeting activity receives diminished platform promotion.
-3. **Community-level action** — When a community crosses a bot-fraction threshold (e.g., >70%), apply coordinated takedown rather than individual account suspensions — this disrupts the amplification network rather than just removing leaves.
+1. **Structural flagging** — Accounts with high out-degree, low clustering, high hub score, and bot-majority community membership → automatic review queue.
+2. **PageRank dampening** — Reduce amplification weight of accounts in identified bot clusters so their retweeting has diminished platform promotion.
+3. **Community-level takedown** — When a community exceeds a bot-fraction threshold (e.g., >70%), apply coordinated suspension rather than individual removals — disrupts the network topology rather than just removing leaf nodes.
 
 ---
 
 ## Ethical Considerations
 
-- All datasets are publicly released for research under their original terms.
-- No live Twitter API calls are made; no user data is collected.
-- Any proposed detection system must account for false-positive risk — legitimate users (e.g., news aggregators, schedulers) may share structural signatures with bots. Human review remains essential before account action.
-- Automated enforcement should be transparent and appeal-accessible per platform policy.
+- All datasets used under their published research licenses.
+- No live Twitter API calls are made; no new user data is collected.
+- False positives are a real risk — legitimate power users (news bots, schedulers) may share structural signatures. Human review must precede any enforcement action.
+- Any real-world deployment should be transparent and include an appeals mechanism.
 
 ---
 
@@ -240,6 +313,8 @@ Based on the network analysis, we propose three tiers of intervention:
 1. Cresci, S. et al. (2017). *The Paradigm-Shift of Social Spambots*. WWW '17 Companion.
 2. Lee, K. et al. (2011). *Seven Months with the Devils: A Long-Term Study of Content Polluters on Twitter*. ICWSM.
 3. Varol, O. et al. (2017). *Online Human-Bot Interactions: Detection, Estimation, and Characterization*. ICWSM.
-4. Yang, K. et al. (2020). *Scalable and Generalizable Social Bot Detection through Data Selection*. AAAI.
-5. Page, L. et al. (1999). *The PageRank Citation Ranking: Bringing Order to the Web*. Stanford Technical Report.
-6. Kleinberg, J. (1999). *Authoritative Sources in a Hyperlinked Environment*. JACM 46(5).
+4. Feng, S. et al. (2021). *TwiBot-20: A Comprehensive Twitter Bot Detection Benchmark*. CIKM 2021.
+5. Feng, S. et al. (2022). *TwiBot-22: Towards Graph-Based Twitter Bot Detection*. NeurIPS 2022 Datasets & Benchmarks.
+6. Martín Gutiérrez, D. (2021). *Twitter Bots Accounts*. Kaggle Dataset.
+7. Page, L. et al. (1999). *The PageRank Citation Ranking: Bringing Order to the Web*. Stanford Technical Report.
+8. Kleinberg, J. (1999). *Authoritative Sources in a Hyperlinked Environment*. JACM 46(5).
