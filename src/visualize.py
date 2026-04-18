@@ -57,7 +57,9 @@ plt.rcParams.update({
 })
 
 
-def _save(fig: plt.Figure, filename: str) -> Path:
+def _save(fig: plt.Figure, filename: str, prefix: Optional[str] = None) -> Path:
+    if prefix:
+        filename = f"{prefix}_{filename}"
     path = FIGURES_DIR / filename
     fig.savefig(path)
     plt.close(fig)
@@ -69,7 +71,7 @@ def _save(fig: plt.Figure, filename: str) -> Path:
 # 1. Degree Distribution (log-log)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def plot_degree_distribution(G: nx.DiGraph) -> Path:
+def plot_degree_distribution(G: nx.DiGraph, prefix: Optional[str] = None) -> Path:
     """Log-log degree distribution; checks for power-law behaviour."""
     degrees = [d for _, d in G.degree()]
     degree_count = pd.Series(degrees).value_counts().sort_index()
@@ -84,14 +86,14 @@ def plot_degree_distribution(G: nx.DiGraph) -> Path:
     ax.set_title("Degree Distribution of the Twitter Bot Network\n"
                  "(log-log scale — straight line ≈ power law)")
     ax.grid(True, which="both", linestyle="--", alpha=0.4)
-    return _save(fig, "degree_distribution.png")
+    return _save(fig, "degree_distribution.png", prefix=prefix)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 2. Centrality Boxplots
 # ─────────────────────────────────────────────────────────────────────────────
 
-def plot_centrality_boxplots(cent_df: pd.DataFrame) -> Path:
+def plot_centrality_boxplots(cent_df: pd.DataFrame, prefix: Optional[str] = None) -> Path:
     """Side-by-side boxplots for each centrality metric, bots vs. humans."""
     metrics = [
         ("degree_centrality",    "Degree Centrality"),
@@ -126,14 +128,14 @@ def plot_centrality_boxplots(cent_df: pd.DataFrame) -> Path:
 
     fig.suptitle("Centrality Metrics: Bots vs. Humans", fontsize=14,
                  fontweight="bold", y=1.02)
-    return _save(fig, "centrality_boxplots.png")
+    return _save(fig, "centrality_boxplots.png", prefix=prefix)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 3. PageRank Distribution
 # ─────────────────────────────────────────────────────────────────────────────
 
-def plot_pagerank_distribution(link_df: pd.DataFrame) -> Path:
+def plot_pagerank_distribution(link_df: pd.DataFrame, prefix: Optional[str] = None) -> Path:
     """KDE + histogram of PageRank scores for bots vs. humans."""
     if "pagerank" not in link_df.columns:
         logger.warning("No pagerank column in link_df.")
@@ -156,7 +158,7 @@ def plot_pagerank_distribution(link_df: pd.DataFrame) -> Path:
         ax.legend()
 
     fig.suptitle("PageRank: Bots vs. Humans", fontsize=14, fontweight="bold")
-    return _save(fig, "pagerank_distribution.png")
+    return _save(fig, "pagerank_distribution.png", prefix=prefix)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -169,6 +171,7 @@ def plot_community_detection(
     comm_stats: pd.DataFrame,
     max_nodes: int = 500,
     seed: int = 42,
+    prefix: Optional[str] = None,
 ) -> Path:
     """
     Visualise a subgraph with nodes coloured by community.
@@ -219,7 +222,7 @@ def plot_community_detection(
         ax.legend(handles=patches, title="Top communities", loc="upper left",
                   fontsize=8, title_fontsize=9)
 
-    return _save(fig, "community_detection.png")
+    return _save(fig, "community_detection.png", prefix=prefix)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -232,6 +235,7 @@ def plot_bot_vs_human_subgraph(
     comm_stats: pd.DataFrame,
     n_each: int = 80,
     seed: int = 42,
+    prefix: Optional[str] = None,
 ) -> Path:
     """Side-by-side: densest bot cluster vs. largest human cluster."""
     rng = np.random.default_rng(seed)
@@ -292,14 +296,14 @@ def plot_bot_vs_human_subgraph(
                ncol=2, fontsize=10)
     fig.suptitle("Bot Cluster vs. Human Cluster", fontsize=14, fontweight="bold")
 
-    return _save(fig, "subgraph_bot_vs_human.png")
+    return _save(fig, "subgraph_bot_vs_human.png", prefix=prefix)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 6. Feature Importance
 # ─────────────────────────────────────────────────────────────────────────────
 
-def plot_feature_importance(fi_df: pd.DataFrame) -> Path:
+def plot_feature_importance(fi_df: pd.DataFrame, prefix: Optional[str] = None) -> Path:
     """Horizontal bar chart of Random Forest feature importances."""
     if fi_df.empty:
         logger.warning("Feature importance DataFrame is empty.")
@@ -316,14 +320,14 @@ def plot_feature_importance(fi_df: pd.DataFrame) -> Path:
     ax.set_title("Random Forest Feature Importances\n"
                  "for Twitter Bot Detection", fontsize=13, fontweight="bold")
     ax.set_xlim(0, fi_df["importance"].max() * 1.18)
-    return _save(fig, "feature_importance.png")
+    return _save(fig, "feature_importance.png", prefix=prefix)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 7. HITS Hub score distribution
 # ─────────────────────────────────────────────────────────────────────────────
 
-def plot_hits_distribution(link_df: pd.DataFrame) -> Path:
+def plot_hits_distribution(link_df: pd.DataFrame, prefix: Optional[str] = None) -> Path:
     """KDE comparison of hub and authority scores."""
     if "hub_score" not in link_df.columns:
         return None
@@ -344,7 +348,7 @@ def plot_hits_distribution(link_df: pd.DataFrame) -> Path:
         ax.legend()
 
     fig.suptitle("HITS Scores: Bots vs. Humans", fontsize=14, fontweight="bold")
-    return _save(fig, "hits_distribution.png")
+    return _save(fig, "hits_distribution.png", prefix=prefix)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -358,16 +362,17 @@ def generate_all_figures(
     partition: Dict[str, int],
     comm_stats: pd.DataFrame,
     fi_df: pd.DataFrame,
+    prefix: Optional[str] = None,
 ) -> List[Optional[Path]]:
     """Generate and save all analysis figures. Returns list of saved paths."""
     paths = []
-    paths.append(plot_degree_distribution(G))
-    paths.append(plot_centrality_boxplots(cent_df))
-    paths.append(plot_pagerank_distribution(link_df))
-    paths.append(plot_hits_distribution(link_df))
-    paths.append(plot_community_detection(G, partition, comm_stats))
-    paths.append(plot_bot_vs_human_subgraph(G, partition, comm_stats))
-    paths.append(plot_feature_importance(fi_df))
+    paths.append(plot_degree_distribution(G, prefix=prefix))
+    paths.append(plot_centrality_boxplots(cent_df, prefix=prefix))
+    paths.append(plot_pagerank_distribution(link_df, prefix=prefix))
+    paths.append(plot_hits_distribution(link_df, prefix=prefix))
+    paths.append(plot_community_detection(G, partition, comm_stats, prefix=prefix))
+    paths.append(plot_bot_vs_human_subgraph(G, partition, comm_stats, prefix=prefix))
+    paths.append(plot_feature_importance(fi_df, prefix=prefix))
     return [p for p in paths if p is not None]
 
 

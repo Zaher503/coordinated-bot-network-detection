@@ -262,7 +262,7 @@ def main() -> None:
             fi_df = pd.DataFrame()
 
         paths = generate_all_figures(G, cent_df, link_df, partition,
-                                     comm_stats, fi_df)
+                                     comm_stats, fi_df, prefix=args.dataset)
         logger.info(f"Generated {len(paths)} figures:")
         for p in paths:
             logger.info(f"  {p}")
