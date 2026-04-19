@@ -173,7 +173,7 @@ data/raw/
 pip install -r requirements.txt
 ```
 
-**Dependencies:** `networkx`, `python-louvain`, `scikit-learn`, `pandas`, `numpy`, `matplotlib`, `seaborn`, `requests`, `tqdm`
+**Dependencies:** `networkx`, `python-louvain`, `scikit-learn`, `pandas`, `numpy`, `matplotlib`, `seaborn`, `requests`, `tqdm`, `pyvis`, `livereload`
 
 ---
 
@@ -182,10 +182,15 @@ pip install -r requirements.txt
 ```
 FinalProjectCECS427/
 ├── run_analysis.py           ← Main end-to-end pipeline runner
+├── start_interactive.sh      ← Live-reloading dev server for the HTML graph
 ├── requirements.txt
 ├── data/
 │   ├── raw/                  ← Downloaded dataset files (git-ignored)
-│   └── figures/              ← Generated plots (auto-created on run)
+│   ├── cache/                ← Pickled analysis state (git-ignored)
+│   └── figures/              ← Generated plots + interactive HTML
+├── scripts/
+│   ├── regen_html.py         ← Re-render interactive HTML from cache
+│   └── serve_live.py         ← livereload server (watches src/ + cache/)
 └── src/
     ├── __init__.py
     ├── data_loader.py        ← Parsers for all 5 datasets + edge extractors
@@ -194,7 +199,8 @@ FinalProjectCECS427/
     ├── community.py          ← Louvain community detection
     ├── link_analysis.py      ← PageRank + HITS
     ├── bot_detector.py       ← ML classifier + cross-validation
-    └── visualize.py          ← 7 publication-quality figures
+    ├── visualize.py          ← 7 publication-quality figures
+    └── interactive_graph.py  ← Interactive HTML follow-graph (pyvis)
 ```
 
 ---
@@ -220,6 +226,28 @@ python run_analysis.py --dataset kaggle     # Kaggle dataset
 ```bash
 python run_analysis.py --dataset cresci --max-nodes 5000 --cross-validate-on-caverlee
 ```
+
+### Interactive HTML graph
+
+After any successful `run_analysis.py` run, the analysis state is pickled to `data/cache/<dataset>.pkl`. Start a live-reloading dev server to explore it:
+
+```bash
+./start_interactive.sh                         # port 8000, dataset cresci
+./start_interactive.sh 8080                    # custom port
+./start_interactive.sh 8000 cresci             # custom port + dataset
+./start_interactive.sh 8000 cresci 3 400       # + min_degree + max_nodes
+```
+
+Open `http://localhost:8000/<dataset>/interactive.html`. Edits to `src/interactive_graph.py` (or the cache) trigger an automatic re-render and browser refresh.
+
+The visualization shows:
+- **Robot icon (red) = bot**, **person icon (blue) = human**, square = unlabeled
+- **Wedge color** = community (pie-slice layout, sized by community size)
+- **Node size** = degree (toggle to PageRank / betweenness / in-/out-degree via dropdown)
+- **Hover** any node for tooltip with PageRank, betweenness, hub/authority, clustering
+- **Click** a node to highlight its neighbors and pin a detail panel (bottom-left)
+
+If the cache is missing, the script prints the exact `run_analysis.py` command to run first.
 
 ### CLI Flags
 
@@ -276,6 +304,7 @@ Evaluation: 5-fold stratified cross-validation; precision, recall, F1, ROC-AUC.
 | `community_detection.png` | Network graph coloured by community + bot label |
 | `subgraph_bot_vs_human.png` | Side-by-side: densest bot cluster vs. human cluster |
 | `feature_importance.png` | Random Forest feature importance bar chart |
+| `interactive.html` | Interactive pyvis graph (see *Interactive HTML graph* above) |
 
 ---
 
