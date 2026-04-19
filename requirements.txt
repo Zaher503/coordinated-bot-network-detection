@@ -8,3 +8,5 @@ seaborn>=0.12
 jupyter>=1.0
 requests>=2.28
 tqdm>=4.65
+pyvis>=0.3
+livereload>=2.6

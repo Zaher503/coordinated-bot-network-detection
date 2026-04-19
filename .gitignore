@@ -1,6 +1,7 @@
 # Data
 data/raw/
 data/processed/
+data/cache/
 *.zip
 *.gz
 *.json

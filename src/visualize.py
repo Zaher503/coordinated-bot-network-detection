@@ -44,6 +44,8 @@ HUMAN_COLOR = "#457b9d"    # steel blue
 PALETTE = {0: HUMAN_COLOR, 1: BOT_COLOR}
 LABEL_NAME = {0: "Human", 1: "Bot"}
 
+from src.interactive_graph import plot_interactive_graph  # noqa: E402
+
 plt.rcParams.update({
     "font.family": "DejaVu Sans",
     "font.size": 11,
@@ -321,64 +323,6 @@ def plot_feature_importance(fi_df: pd.DataFrame, prefix: Optional[str] = None) -
                  "for Twitter Bot Detection", fontsize=13, fontweight="bold")
     ax.set_xlim(0, fi_df["importance"].max() * 1.18)
     return _save(fig, "feature_importance.png", prefix=prefix)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 7. Interactive HTML graph (pyvis)
-# ─────────────────────────────────────────────────────────────────────────────
-
-def plot_interactive_graph(
-    G: nx.DiGraph,
-    partition: Optional[Dict[str, int]] = None,
-    max_nodes: int = 3000,
-    seed: int = 42,
-    prefix: Optional[str] = None,
-) -> Optional[Path]:
-    """Interactive HTML follow-graph (pyvis). Zoom/pan/click in browser."""
-    try:
-        from pyvis.network import Network
-    except ImportError:
-        logger.warning("pyvis not installed — skipping interactive graph. "
-                       "Install with: pip install pyvis")
-        return None
-
-    nodes = list(G.nodes())
-    if len(nodes) > max_nodes:
-        rng = np.random.default_rng(seed)
-        nodes = rng.choice(nodes, size=max_nodes, replace=False).tolist()
-        sub = G.subgraph(nodes).copy()
-        logger.info(f"Interactive graph subsampled {len(nodes)}/{G.number_of_nodes()} nodes.")
-    else:
-        sub = G
-
-    net = Network(height="800px", width="100%", bgcolor="#ffffff",
-                  font_color="#222222", directed=True, notebook=False,
-                  cdn_resources="remote")
-    net.force_atlas_2based(gravity=-50, spring_length=100, damping=0.6)
-
-    degrees = dict(sub.degree())
-    max_deg = max(degrees.values(), default=1) or 1
-
-    for n in sub.nodes():
-        lbl = sub.nodes[n].get("label", -1)
-        color = BOT_COLOR if lbl == 1 else (HUMAN_COLOR if lbl == 0 else "#888888")
-        deg = degrees.get(n, 0)
-        size = 6 + (deg / max_deg) * 24
-        comm = partition.get(n, "?") if partition else "?"
-        kind = "Bot" if lbl == 1 else "Human" if lbl == 0 else "Unknown"
-        title = (f"ID: {n}<br>Label: {kind}<br>"
-                 f"Degree: {deg}<br>Community: {comm}")
-        net.add_node(str(n), label="", title=title, color=color, size=size)
-
-    for u, v in sub.edges():
-        net.add_edge(str(u), str(v), color="#cccccc", width=0.3)
-
-    out_dir = FIGURES_DIR / prefix if prefix else FIGURES_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / "interactive.html"
-    net.write_html(str(path), notebook=False, open_browser=False)
-    logger.info(f"Saved interactive graph → {path}")
-    return path
 
 
 # ─────────────────────────────────────────────────────────────────────────────

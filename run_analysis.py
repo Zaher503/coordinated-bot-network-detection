@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import pickle
 import sys
 from pathlib import Path
 
@@ -261,6 +262,24 @@ def main() -> None:
                     print(report["classification_report"])
     else:
         fi_df = pd.DataFrame()
+
+    # ── 6c. Cache intermediates ──────────────────────────────────────────────
+    if "fi_df" not in dir():
+        fi_df = pd.DataFrame()
+    cache_dir = ROOT / "data" / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_path = cache_dir / f"{args.dataset}.pkl"
+    with open(cache_path, "wb") as f:
+        pickle.dump({
+            "G": G,
+            "cent_df": cent_df,
+            "link_df": link_df,
+            "partition": partition,
+            "comm_stats": comm_stats,
+            "fi_df": fi_df,
+            "dataset": args.dataset,
+        }, f)
+    logger.info(f"Cached analysis state → {cache_path}")
 
     # ── 7. Visualisation ─────────────────────────────────────────────────────
     if not args.skip_viz:
