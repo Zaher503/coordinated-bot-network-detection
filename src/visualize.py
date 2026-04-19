@@ -375,7 +375,8 @@ def generate_all_figures(
     paths.append(plot_community_detection(G, partition, comm_stats, prefix=prefix))
     paths.append(plot_bot_vs_human_subgraph(G, partition, comm_stats, prefix=prefix))
     paths.append(plot_feature_importance(fi_df, prefix=prefix))
-    paths.append(plot_interactive_graph(G, partition, prefix=prefix))
+    paths.append(plot_interactive_graph(G, partition, cent_df=cent_df,
+                                        link_df=link_df, prefix=prefix))
     return [p for p in paths if p is not None]
 
 

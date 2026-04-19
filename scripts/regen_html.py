@@ -53,6 +53,8 @@ def main() -> None:
     path = plot_interactive_graph(
         state["G"],
         partition=state["partition"],
+        cent_df=state.get("cent_df"),
+        link_df=state.get("link_df"),
         max_nodes=args.max_nodes,
         min_degree=args.min_degree,
         prefix=state["dataset"],

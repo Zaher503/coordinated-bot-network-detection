@@ -299,6 +299,10 @@ def main() -> None:
     logger.info("=" * 60)
     logger.info("Analysis complete.")
     logger.info("=" * 60)
+    logger.info("")
+    logger.info("To explore the interactive graph, run:")
+    logger.info(f"  ./start_interactive.sh 8000 {args.dataset}")
+    logger.info("then open http://localhost:8000/{0}/interactive.html".format(args.dataset))
 
 
 if __name__ == "__main__":

@@ -20,8 +20,16 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 CACHE_FILE="$ROOT/data/cache/$DATASET.pkl"
 
 if [ ! -f "$CACHE_FILE" ]; then
-  echo "No cache at $CACHE_FILE"
-  echo "Run first:  python run_analysis.py --dataset $DATASET"
+  echo
+  echo "  No analysis cache found for dataset '$DATASET'."
+  echo "  Expected: $CACHE_FILE"
+  echo
+  echo "  Generate it first by running:"
+  echo "      python run_analysis.py --dataset $DATASET"
+  echo
+  echo "  Then re-run this script:"
+  echo "      ./start_interactive.sh $PORT $DATASET"
+  echo
   exit 1
 fi
 

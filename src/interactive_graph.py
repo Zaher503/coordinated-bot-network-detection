@@ -31,6 +31,15 @@ FA_HEAD = (
     'href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">\n'
 )
 
+INFO_PANEL_HTML = """
+<div id="node-info-panel" style="position:fixed;bottom:12px;left:12px;
+     background:#ffffff;border:1px solid #ddd;border-radius:6px;
+     padding:10px 14px;font-family:Arial,sans-serif;font-size:12px;
+     line-height:1.55;box-shadow:0 2px 6px rgba(0,0,0,0.12);
+     z-index:1000;min-width:220px;display:none;">
+</div>
+"""
+
 LEGEND_HTML_TEMPLATE = """
 <div style="position:fixed;top:8px;left:8px;background:#ffffff;
             border:1px solid #ddd;border-radius:4px;padding:6px 10px;
@@ -122,11 +131,38 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     }
 
+    var infoPanel = document.getElementById("node-info-panel");
+
+    function showInfo(nodeId) {
+      if (!infoPanel || !window.NODE_INFO) return;
+      var info = window.NODE_INFO[String(nodeId)];
+      if (!info) { infoPanel.style.display = "none"; return; }
+      infoPanel.innerHTML =
+        '<div style="font-weight:bold;font-size:13px;margin-bottom:4px;">' +
+          info.kind + ' <span style="color:#888;font-weight:normal;">' +
+          '&middot; community ' + info.community + '</span></div>' +
+        '<div>Degree: <b>' + info.degree + '</b> ' +
+          '<span style="color:#666;">(in ' + info.in_deg +
+          ' / out ' + info.out_deg + ')</span></div>' +
+        '<div>PageRank: <b>' + info.pagerank + '</b></div>' +
+        '<div>Betweenness: <b>' + info.betweenness + '</b></div>' +
+        '<div>Hub: <b>' + info.hub + '</b> &middot; ' +
+          'Authority: <b>' + info.authority + '</b></div>' +
+        '<div>Clustering: <b>' + info.clustering + '</b></div>';
+      infoPanel.style.display = "block";
+    }
+
+    function hideInfo() {
+      if (infoPanel) infoPanel.style.display = "none";
+    }
+
     network.on("selectNode", function (p) {
-      if (p.nodes.length > 0) highlight(p.nodes[0]);
+      if (p.nodes.length > 0) { highlight(p.nodes[0]); showInfo(p.nodes[0]); }
     });
-    network.on("deselectNode", reset);
-    network.on("click", function (p) { if (p.nodes.length === 0) reset(); });
+    network.on("deselectNode", function () { reset(); hideInfo(); });
+    network.on("click", function (p) {
+      if (p.nodes.length === 0) { reset(); hideInfo(); }
+    });
 
     if (window.WEDGES && window.WEDGE_R) {
       network.on("beforeDrawing", function (ctx) {
@@ -190,6 +226,8 @@ def _community_aware_layout(
 def plot_interactive_graph(
     G: nx.DiGraph,
     partition: Optional[Dict[str, int]] = None,
+    cent_df=None,
+    link_df=None,
     max_nodes: int = 600,
     min_degree: int = 2,
     seed: int = 42,
@@ -280,6 +318,19 @@ def plot_interactive_graph(
         for i, cid in enumerate(unique_comms):
             comm_border[cid] = BORDER_PALETTE[i % len(BORDER_PALETTE)]
 
+    cent_lookup = cent_df.to_dict("index") if cent_df is not None else {}
+    link_lookup = link_df.to_dict("index") if link_df is not None else {}
+
+    def _fmt(v):
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return "—"
+        if v == 0:
+            return "0"
+        return f"{v:.4f}" if abs(v) < 0.01 else f"{v:.3f}"
+
+    node_info: Dict[str, Dict] = {}
     icon_codes = {1: "\uf544", 0: "\uf007"}  # FA5: robot, user
     for n in sub.nodes():
         lbl = sub.nodes[n].get("label", -1)
@@ -289,7 +340,32 @@ def plot_interactive_graph(
         comm = partition.get(n, -1) if partition else -1
         border = comm_border.get(comm, "#333333")
         kind = "Bot" if lbl == 1 else "Human" if lbl == 0 else "Unknown"
-        title = f"Label: {kind}<br>Degree: {deg}<br>Community: {comm}"
+        cm_row = cent_lookup.get(n, {})
+        lk_row = link_lookup.get(n, {})
+        in_d = int(cm_row.get("in_degree", 0) or 0)
+        out_d = int(cm_row.get("out_degree", 0) or 0)
+        betw = float(cm_row.get("betweenness_centrality", 0.0) or 0.0)
+        clust = float(cm_row.get("clustering_coeff", 0.0) or 0.0)
+        pr = float(lk_row.get("pagerank", 0.0) or 0.0)
+        hub = float(lk_row.get("hub_score", 0.0) or 0.0)
+        auth = float(lk_row.get("authority_score", 0.0) or 0.0)
+        title = (
+            f"<b>{kind}</b> &middot; community {comm}<br>"
+            f"Degree: {deg} (in {in_d} / out {out_d})<br>"
+            f"PageRank: {_fmt(pr)}<br>"
+            f"Betweenness: {_fmt(betw)}<br>"
+            f"Hub: {_fmt(hub)} &middot; Authority: {_fmt(auth)}<br>"
+            f"Clustering: {_fmt(clust)}"
+        )
+        node_info[str(n)] = {
+            "kind": kind, "community": comm,
+            "degree": deg, "in_deg": in_d, "out_deg": out_d,
+            "pagerank": _fmt(pr),
+            "betweenness": _fmt(betw),
+            "hub": _fmt(hub),
+            "authority": _fmt(auth),
+            "clustering": _fmt(clust),
+        }
         x, y = pos_scaled[n]
         if lbl in icon_codes:
             net.add_node(
@@ -322,17 +398,21 @@ def plot_interactive_graph(
          "cid": int(cid)}
         for cid, a0, a1 in wedges
     ]
-    wedge_js = (
+    data_js = (
         "<script>\n"
         f"window.WEDGES = {json.dumps(wedge_data)};\n"
         f"window.WEDGE_R = {scale * 1.05};\n"
+        f"window.NODE_INFO = {json.dumps(node_info)};\n"
         "</script>\n"
     )
 
     legend_html = LEGEND_HTML_TEMPLATE.format(bot=BOT_COLOR, human=HUMAN_COLOR)
     html = path.read_text(encoding="utf-8")
     html = html.replace("</head>", FA_HEAD + "</head>")
-    html = html.replace("</body>", wedge_js + legend_html + HIGHLIGHT_JS + "</body>")
+    html = html.replace(
+        "</body>",
+        data_js + legend_html + INFO_PANEL_HTML + HIGHLIGHT_JS + "</body>",
+    )
     path.write_text(html, encoding="utf-8")
 
     logger.info(f"Saved interactive graph → {path}")

@@ -43,8 +43,13 @@ def main() -> None:
     html_path = FIG_DIR / args.dataset / "interactive.html"
 
     if not cache_path.exists():
-        print(f"Cache not found: {cache_path}")
-        print(f"Run first: python run_analysis.py --dataset {args.dataset}")
+        print()
+        print(f"  No analysis cache found for dataset '{args.dataset}'.")
+        print(f"  Expected: {cache_path}")
+        print()
+        print(f"  Generate it first by running:")
+        print(f"      python run_analysis.py --dataset {args.dataset}")
+        print()
         sys.exit(1)
 
     def regen() -> None:
