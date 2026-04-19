@@ -1,0 +1,36 @@
+INFO | __main__ | ============================================================
+INFO | __main__ | STEP 1 — Loading datasets
+INFO | __main__ | ============================================================
+INFO | src.data_loader |     - Found 2839362 IDs in genuine_accounts
+INFO | src.data_loader |   Loaded genuine_accounts: 2839362 users
+INFO | src.data_loader |     - Found 1610034 IDs in social_spambots_1
+INFO | src.data_loader |   Loaded social_spambots_1: 1610034 users
+INFO | src.data_loader |     - Found 428542 IDs in social_spambots_2
+INFO | src.data_loader |   Loaded social_spambots_2: 428542 users
+INFO | src.data_loader |     - Found 1418557 IDs in social_spambots_3
+INFO | src.data_loader |   Loaded social_spambots_3: 1418557 users
+INFO | src.data_loader |     - Found 145094 IDs in traditional_spambots_1
+INFO | src.data_loader |   Loaded traditional_spambots_1: 145094 users
+INFO | src.data_loader |     - Found 100 IDs in traditional_spambots_2
+INFO | src.data_loader |   Loaded traditional_spambots_2: 100 users
+INFO | src.data_loader |     - Found 403 IDs in traditional_spambots_3
+INFO | src.data_loader |   Loaded traditional_spambots_3: 403 users
+INFO | src.data_loader |     - Found 1128 IDs in traditional_spambots_4
+INFO | src.data_loader |   Loaded traditional_spambots_4: 1128 users
+INFO | src.data_loader |     - Found 196027 IDs in fake_followers
+INFO | src.data_loader |   Loaded fake_followers: 196027 users
+INFO | __main__ | Total accounts loaded: 6761411 (3856789 bots, 2904622 humans)
+INFO | __main__ | ============================================================
+INFO | __main__ | STEP 2 — Building graph
+INFO | __main__ | ============================================================
+INFO | src.graph_builder | Adding 6761411 nodes …
+INFO | src.graph_builder |   Added 0 real edges from edge DataFrame.
+INFO | src.graph_builder |   Added 1 real edges from edge DataFrame.
+INFO | src.graph_builder | Graph built: 6761411 nodes, 1 edges
+INFO | __main__ | Graph: 6761411 nodes, 1 edges
+INFO | __main__ | ============================================================
+INFO | __main__ | STEP 3 — Centrality analysis
+INFO | __main__ | ============================================================
+INFO | src.centrality | Computing degree centrality …
+INFO | src.centrality | Computing betweenness centrality (k=500) …
+INFO | src.centrality | Computing clustering coefficients (undirected projection) …

@@ -45,7 +45,7 @@ from sklearn.metrics import (
     precision_score,
     recall_score,
 )
-from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.impute import SimpleImputer
@@ -182,6 +182,28 @@ def _make_pipelines(seed: int = 42) -> Dict[str, Pipeline]:
 # ─────────────────────────────────────────────────────────────────────────────
 # Training & evaluation
 # ─────────────────────────────────────────────────────────────────────────────
+
+def split_train_holdout(
+    feature_df: pd.DataFrame,
+    test_size: float = 0.20,
+    seed: int = 42,
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Stratified 80/20 split on labeled rows. Unknown labels (-1) are dropped."""
+    labeled = feature_df[feature_df["label"].isin([0, 1])]
+    train_df, test_df = train_test_split(
+        labeled,
+        test_size=test_size,
+        stratify=labeled["label"],
+        random_state=seed,
+    )
+    logger.info(
+        f"Split — train: {len(train_df)} "
+        f"({int(train_df['label'].sum())} bots / {int((train_df['label']==0).sum())} humans), "
+        f"holdout: {len(test_df)} "
+        f"({int(test_df['label'].sum())} bots / {int((test_df['label']==0).sum())} humans)"
+    )
+    return train_df, test_df
+
 
 def cross_validate_models(
     feature_df: pd.DataFrame,

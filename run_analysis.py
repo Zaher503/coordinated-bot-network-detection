@@ -42,6 +42,7 @@ from src.community import detect_communities, annotate_graph_communities
 from src.bot_detector import (
     build_feature_matrix, cross_validate_models,
     train_final_model, feature_importances, evaluate_on_holdout,
+    split_train_holdout,
 )
 from src.visualize import generate_all_figures
 
@@ -215,17 +216,26 @@ def main() -> None:
         if len(labeled) < 10:
             logger.warning("Fewer than 10 labeled samples; skipping cross-validation.")
         else:
-            cv_results = cross_validate_models(labeled, n_folds=5)
+            # 80/20 stratified split: CV on train, final eval on untouched holdout
+            train_df, holdout_df = split_train_holdout(labeled, test_size=0.20)
+
+            cv_results = cross_validate_models(train_df, n_folds=5)
             for model_name, results_df in cv_results.items():
-                logger.info(f"\n=== {model_name} cross-validation ===")
+                logger.info(f"\n=== {model_name} cross-validation (on 80%% train) ===")
                 print(results_df.to_string(index=False))
 
-            # Train final model (Random Forest)
-            model = train_final_model(labeled, model_name="random_forest")
+            # Train final model (Random Forest) on the 80% train split
+            model = train_final_model(train_df, model_name="random_forest")
             fi_df = feature_importances(model)
 
             logger.info("\n--- Feature Importances ---")
             print(fi_df.to_string(index=False))
+
+            # Evaluate on the untouched 20% holdout
+            logger.info("\n=== Random Forest — 20%% holdout evaluation ===")
+            holdout_report = evaluate_on_holdout(model, holdout_df)
+            print(holdout_report["classification_report"])
+            logger.info(f"Confusion matrix: {holdout_report['confusion_matrix']}")
 
             # Cross-dataset generalisation
             if args.cross_validate_on_caverlee and args.dataset != "caverlee":

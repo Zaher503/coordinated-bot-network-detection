@@ -1,0 +1,5 @@
+INFO | __main__ | ============================================================
+INFO | __main__ | STEP 1 — Loading datasets
+INFO | __main__ | ============================================================
+INFO | src.data_loader |     - Found 2839362 IDs in genuine_accounts
+INFO | src.data_loader |   Loaded genuine_accounts: 2839362 users

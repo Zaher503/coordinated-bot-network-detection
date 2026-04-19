@@ -18,6 +18,7 @@ env/
 # IDEs
 .vscode/
 .idea/
+.claude
 
 # Figures (optional: uncomment if you want to keep them local)
 # data/figures/*.png
