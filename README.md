@@ -290,10 +290,21 @@ Louvain community detection on the undirected projection. Reports bot-fraction p
 ### Step 6 — Bot Detection Classifier (`src/bot_detector.py`)
 Feature vector per node: network metrics (degree, betweenness, clustering, PageRank, HITS, community bot-fraction) + account metadata (follower/friend counts, tweet count, account age, profile flags) + derived ratios (follower/friend ratio, tweets/day).
 
-Models: **Logistic Regression** (baseline) + **Random Forest** (primary, 200 trees).  
-Evaluation: 5-fold stratified cross-validation; precision, recall, F1, ROC-AUC.
+Models: **Logistic Regression** (baseline) + **Random Forest** (primary, 200 trees).
+
+Evaluation protocol:
+1. **80/20 stratified split** of labeled nodes into train and holdout sets.
+2. **5-fold stratified cross-validation** on the 80% train set (precision, recall, F1, ROC-AUC).
+3. Train final Random Forest on the full 80% train set, then **evaluate once on the untouched 20% holdout** for an unbiased generalisation estimate.
+
+### Step 6b — Cross-dataset Evaluation (optional)
+Enabled with `--cross-validate-on-caverlee`. After training on the primary dataset, rebuilds the full pipeline (graph → centrality → link analysis → community → feature matrix) on caverlee-2011 and evaluates the trained classifier on it. Tests whether features learned on one dataset transfer to a different sampling era and labelling scheme.
+
+### Step 6c — Cache Intermediates
+Pickles `G`, `cent_df`, `link_df`, `partition`, `comm_stats`, and `fi_df` to `data/cache/<dataset>.pkl`. This avoids re-running the full pipeline every time you want to re-render the interactive HTML — `scripts/regen_html.py` and `start_interactive.sh` read from this cache.
 
 ### Step 7 — Visualisation (`src/visualize.py`)
+Generates the static figures below in `data/figures/<dataset>/`. The interactive HTML (`interactive.html`) is also produced here, but can be re-rendered independently from the cache via `scripts/regen_html.py` (invoked automatically by `start_interactive.sh` on file change — see *Interactive HTML graph* above).
 
 | Figure | Description |
 |--------|-------------|
