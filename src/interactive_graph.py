@@ -72,6 +72,15 @@ PR_ANIM_HTML = """
   <button id="pr-anim-toggle" style="cursor:pointer;padding:4px 10px;
           font-size:11px;background:#1f77b4;color:#fff;border:none;
           border-radius:3px;font-weight:bold;">Start animation</button>
+  <div style="margin-top:7px;">
+    <label for="pr-crawler-count" style="display:flex;align-items:center;
+           justify-content:space-between;gap:10px;font-weight:bold;">
+      <span>Crawlers</span>
+      <span id="pr-crawler-count-value">18</span>
+    </label>
+    <input id="pr-crawler-count" type="range" min="1" max="60" step="1"
+           value="18" style="width:100%;margin-top:4px;cursor:pointer;">
+  </div>
   <div style="color:#666;font-size:10px;margin-top:5px;">
     Gold halo &#8733; PageRank<br>
     Orange particle = random surfer<br>
@@ -129,6 +138,13 @@ document.addEventListener("DOMContentLoaded", function () {
       var nx = nextHop(here);
       surfers.push({ from: here, to: nx.to, teleport: nx.teleport,
                      t: 0, born: performance.now() });
+    }
+
+    function syncSurferCount() {
+      if (surfers.length > numSurfers) {
+        surfers.length = numSurfers;
+      }
+      while (surfers.length < numSurfers) spawn();
     }
 
     function tickSurfers() {
@@ -223,6 +239,20 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     var btn = document.getElementById("pr-anim-toggle");
+    var slider = document.getElementById("pr-crawler-count");
+    var sliderValue = document.getElementById("pr-crawler-count-value");
+
+    if (slider && sliderValue) {
+      slider.addEventListener("input", function () {
+        numSurfers = parseInt(slider.value || "18", 10);
+        sliderValue.textContent = String(numSurfers);
+        if (enabled) {
+          syncSurferCount();
+          network.redraw();
+        }
+      });
+    }
+
     if (btn) {
       btn.addEventListener("click", function () {
         if (enabled) {
@@ -234,7 +264,7 @@ document.addEventListener("DOMContentLoaded", function () {
         } else {
           enabled = true;
           surfers = [];
-          while (surfers.length < numSurfers) spawn();
+          syncSurferCount();
           btn.textContent = "Stop animation";
           btn.style.background = "#d62728";
           loop();
