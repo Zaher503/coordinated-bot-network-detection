@@ -96,7 +96,7 @@ def plot_degree_distribution(G: nx.DiGraph, prefix: Optional[str] = None) -> Pat
 # ─────────────────────────────────────────────────────────────────────────────
 
 def plot_centrality_boxplots(cent_df: pd.DataFrame, prefix: Optional[str] = None) -> Path:
-    """Side-by-side boxplots for each centrality metric, bots vs. humans."""
+    """Compare centrality metrics for bots vs. humans."""
     metrics = [
         ("degree_centrality",    "Degree Centrality"),
         ("betweenness_centrality", "Betweenness Centrality"),
@@ -116,17 +116,33 @@ def plot_centrality_boxplots(cent_df: pd.DataFrame, prefix: Optional[str] = None
 
     plot_df = cent_df[cent_df["label"].isin([0, 1])].copy()
     plot_df["Group"] = plot_df["label"].map(LABEL_NAME)
+    palette = {LABEL_NAME[0]: HUMAN_COLOR, LABEL_NAME[1]: BOT_COLOR}
 
     for ax, (col, title) in zip(axes, available):
-        sns.boxplot(
-            data=plot_df, x="Group", y=col,
-            palette={LABEL_NAME[0]: HUMAN_COLOR, LABEL_NAME[1]: BOT_COLOR},
-            order=[LABEL_NAME[0], LABEL_NAME[1]],
-            showfliers=False, linewidth=1.2, ax=ax,
-        )
+        if col == "out_degree":
+            sns.histplot(
+                data=plot_df,
+                x=col,
+                hue="Group",
+                hue_order=[LABEL_NAME[0], LABEL_NAME[1]],
+                palette=palette,
+                multiple="dodge",
+                discrete=True,
+                shrink=0.8,
+                ax=ax,
+            )
+            ax.set_ylabel("Node count")
+            ax.set_xlabel("Out Degree")
+        else:
+            sns.boxplot(
+                data=plot_df, x="Group", y=col,
+                palette=palette,
+                order=[LABEL_NAME[0], LABEL_NAME[1]],
+                showfliers=False, linewidth=1.2, ax=ax,
+            )
+            ax.set_ylabel("")
+            ax.set_xlabel("")
         ax.set_title(title)
-        ax.set_xlabel("")
-        ax.set_ylabel("")
 
     fig.suptitle("Centrality Metrics: Bots vs. Humans", fontsize=14,
                  fontweight="bold", y=1.02)
