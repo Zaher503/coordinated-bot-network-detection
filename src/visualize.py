@@ -101,8 +101,6 @@ def plot_centrality_boxplots(cent_df: pd.DataFrame, prefix: Optional[str] = None
         ("degree_centrality",    "Degree Centrality"),
         ("betweenness_centrality", "Betweenness Centrality"),
         ("clustering_coeff",     "Clustering Coefficient"),
-        ("in_degree",            "In-Degree (raw)"),
-        ("out_degree",           "Out-Degree (raw)"),
     ]
     available = [(col, name) for col, name in metrics if col in cent_df.columns]
     if not available:
@@ -119,29 +117,14 @@ def plot_centrality_boxplots(cent_df: pd.DataFrame, prefix: Optional[str] = None
     palette = {LABEL_NAME[0]: HUMAN_COLOR, LABEL_NAME[1]: BOT_COLOR}
 
     for ax, (col, title) in zip(axes, available):
-        if col == "out_degree":
-            sns.histplot(
-                data=plot_df,
-                x=col,
-                hue="Group",
-                hue_order=[LABEL_NAME[0], LABEL_NAME[1]],
-                palette=palette,
-                multiple="dodge",
-                discrete=True,
-                shrink=0.8,
-                ax=ax,
-            )
-            ax.set_ylabel("Node count")
-            ax.set_xlabel("Out Degree")
-        else:
-            sns.boxplot(
-                data=plot_df, x="Group", y=col,
-                palette=palette,
-                order=[LABEL_NAME[0], LABEL_NAME[1]],
-                showfliers=False, linewidth=1.2, ax=ax,
-            )
-            ax.set_ylabel("")
-            ax.set_xlabel("")
+        sns.boxplot(
+            data=plot_df, x="Group", y=col,
+            palette=palette,
+            order=[LABEL_NAME[0], LABEL_NAME[1]],
+            showfliers=False, linewidth=1.2, ax=ax,
+        )
+        ax.set_ylabel("")
+        ax.set_xlabel("")
         ax.set_title(title)
 
     fig.suptitle("Centrality Metrics: Bots vs. Humans", fontsize=14,
