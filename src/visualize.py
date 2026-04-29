@@ -327,17 +327,22 @@ def plot_feature_importance(fi_df: pd.DataFrame, prefix: Optional[str] = None) -
         logger.warning("Feature importance DataFrame is empty.")
         return None
 
-    fig, ax = plt.subplots(figsize=(8, max(4, len(fi_df) * 0.38)))
-    cmap = cm.get_cmap("RdYlGn", len(fi_df))
-    colors = [cmap(i / len(fi_df)) for i in range(len(fi_df))][::-1]
+    plot_df = fi_df[fi_df["importance"] > 0].copy()
+    if plot_df.empty:
+        logger.warning("No positive feature importances available for plotting.")
+        return None
 
-    bars = ax.barh(fi_df["feature"][::-1], fi_df["importance"][::-1],
+    fig, ax = plt.subplots(figsize=(8, max(4, len(plot_df) * 0.38)))
+    cmap = cm.get_cmap("RdYlGn", len(plot_df))
+    colors = [cmap(i / len(plot_df)) for i in range(len(plot_df))][::-1]
+
+    bars = ax.barh(plot_df["feature"][::-1], plot_df["importance"][::-1],
                    color=colors, edgecolor="white", height=0.65)
     ax.bar_label(bars, fmt="%.4f", padding=3, fontsize=9)
     ax.set_xlabel("Feature Importance (Mean Decrease in Impurity)")
     ax.set_title("Random Forest Feature Importances\n"
                  "for Twitter Bot Detection", fontsize=13, fontweight="bold")
-    ax.set_xlim(0, fi_df["importance"].max() * 1.18)
+    ax.set_xlim(0, plot_df["importance"].max() * 1.18)
     return _save(fig, "feature_importance.png", prefix=prefix)
 
 
