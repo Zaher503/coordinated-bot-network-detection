@@ -38,7 +38,7 @@ The result is a reproducible, end-to-end Python pipeline that identifies coordin
 
 ## Datasets
 
-This project uses **five labeled datasets** across two access tiers.
+This project uses **six labeled datasets** across three access tiers.
 
 ### Tier 1 — Public Direct Download (IU Bot Repository)
 
@@ -288,7 +288,9 @@ Louvain community detection on the undirected projection. Reports bot-fraction p
 - **HITS** — hub bots point to authority bot accounts; splits the coordinated network into amplifiers and targets
 
 ### Step 6 — Bot Detection Classifier (`src/bot_detector.py`)
-Feature vector per node: network metrics (degree, betweenness, clustering, PageRank, HITS, community bot-fraction) + account metadata (follower/friend counts, tweet count, account age, profile flags) + derived ratios (follower/friend ratio, tweets/day).
+Feature vector per node: network metrics (degree centrality, in/out-degree, betweenness, clustering, PageRank, HITS hub/authority) + account metadata (follower/friend counts, tweet count, account age, profile flags) + derived ratios (follower/friend ratio, tweets/day).
+
+> Note: `community_bot_fraction` is computed and reported per community for analysis, but is **not** used as a classifier feature — it would leak held-out labels (a node's value depends on labels of other nodes in the same Louvain community).
 
 Models: **Logistic Regression** (baseline) + **Random Forest** (primary, 200 trees).
 

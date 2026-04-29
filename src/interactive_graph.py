@@ -62,6 +62,190 @@ LEGEND_HTML_TEMPLATE = """
 </div>
 """
 
+PR_ANIM_HTML = """
+<div id="pr-anim-control" style="position:fixed;top:8px;right:8px;
+     background:#ffffff;border:1px solid #ddd;border-radius:4px;
+     padding:6px 10px;font-family:Arial,sans-serif;font-size:11px;
+     line-height:1.5;box-shadow:0 1px 3px rgba(0,0,0,0.1);z-index:1000;
+     min-width:200px;">
+  <div style="font-weight:bold;margin-bottom:4px;">PageRank flow</div>
+  <button id="pr-anim-toggle" style="cursor:pointer;padding:4px 10px;
+          font-size:11px;background:#1f77b4;color:#fff;border:none;
+          border-radius:3px;font-weight:bold;">Start animation</button>
+  <div style="color:#666;font-size:10px;margin-top:5px;">
+    Gold halo &#8733; PageRank<br>
+    Orange particle = random surfer<br>
+    Blue flash = teleport (1&#8722;&alpha;)
+  </div>
+</div>
+"""
+
+PR_ANIM_JS = """
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var tries = 0;
+  var iv = setInterval(function () {
+    tries++;
+    if (typeof network !== "undefined" && typeof nodes !== "undefined"
+        && typeof edges !== "undefined") {
+      clearInterval(iv);
+      setupPRAnim();
+    } else if (tries > 60) { clearInterval(iv); }
+  }, 100);
+
+  function setupPRAnim() {
+    var prMap = window.PAGERANK_RAW || {};
+    var alpha = 0.85;
+    var hopMs = 700;
+    var numSurfers = 18;
+    var enabled = false;
+    var surfers = [];
+    var adj = {};
+    var allIds = nodes.getIds().map(String);
+    var maxPR = 0;
+
+    edges.forEach(function (e) {
+      var f = String(e.from), t = String(e.to);
+      if (!adj[f]) adj[f] = [];
+      adj[f].push(t);
+    });
+    for (var k in prMap) { if (prMap[k] > maxPR) maxPR = prMap[k]; }
+
+    function teleportTarget() {
+      return allIds[Math.floor(Math.random() * allIds.length)];
+    }
+
+    function nextHop(here) {
+      var out = adj[here];
+      if (!out || !out.length || Math.random() > alpha) {
+        return { to: teleportTarget(), teleport: true };
+      }
+      return { to: out[Math.floor(Math.random() * out.length)],
+               teleport: false };
+    }
+
+    function spawn() {
+      var here = teleportTarget();
+      var nx = nextHop(here);
+      surfers.push({ from: here, to: nx.to, teleport: nx.teleport,
+                     t: 0, born: performance.now() });
+    }
+
+    function tickSurfers() {
+      var now = performance.now();
+      for (var i = 0; i < surfers.length; i++) {
+        var s = surfers[i];
+        s.t = Math.min(1, (now - s.born) / hopMs);
+        if (s.t >= 1) {
+          var nx = nextHop(s.to);
+          surfers[i] = { from: s.to, to: nx.to,
+                         teleport: nx.teleport, t: 0, born: now };
+        }
+      }
+    }
+
+    function draw(ctx) {
+      if (!enabled) return;
+      var positions = network.getPositions(allIds);
+      var pulse = 0.85 + 0.15 * Math.sin(performance.now() / 600);
+
+      if (maxPR > 0) {
+        for (var i = 0; i < allIds.length; i++) {
+          var id = allIds[i];
+          var pr = prMap[id] || 0;
+          if (pr <= 0) continue;
+          var p = positions[id];
+          if (!p) continue;
+          var ratio = pr / maxPR;
+          var sr = Math.sqrt(ratio);
+          var radius = (14 + sr * 70) * pulse;
+          var grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
+          grad.addColorStop(0, "rgba(255,200,0," + (0.45 * sr) + ")");
+          grad.addColorStop(0.6, "rgba(255,170,0," + (0.18 * sr) + ")");
+          grad.addColorStop(1, "rgba(255,200,0,0)");
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+      }
+
+      tickSurfers();
+      for (var i = 0; i < surfers.length; i++) {
+        var s = surfers[i];
+        var p1 = positions[s.from];
+        var p2 = positions[s.to];
+        if (!p1 || !p2) continue;
+        var x = p1.x + (p2.x - p1.x) * s.t;
+        var y = p1.y + (p2.y - p1.y) * s.t;
+
+        if (s.teleport) {
+          var fade = Math.sin(s.t * Math.PI);
+          var rg = ctx.createRadialGradient(x, y, 0, x, y, 14);
+          rg.addColorStop(0, "rgba(120,180,255," + (fade * 0.9) + ")");
+          rg.addColorStop(1, "rgba(120,180,255,0)");
+          ctx.beginPath();
+          ctx.arc(x, y, 14, 0, Math.PI * 2);
+          ctx.fillStyle = rg;
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(180,220,255," + fade + ")";
+          ctx.fill();
+        } else {
+          var trail = 0.3;
+          var steps = 6;
+          for (var k = 0; k < steps; k++) {
+            var tk = s.t - (k / steps) * trail;
+            if (tk < 0) break;
+            var xk = p1.x + (p2.x - p1.x) * tk;
+            var yk = p1.y + (p2.y - p1.y) * tk;
+            var aa = (1 - k / steps) * 0.7;
+            ctx.beginPath();
+            ctx.arc(xk, yk, 3.2 - k * 0.35, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255,140,0," + aa + ")";
+            ctx.fill();
+          }
+          ctx.beginPath();
+          ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = "#ff8c00";
+          ctx.fill();
+        }
+      }
+    }
+
+    network.on("beforeDrawing", draw);
+
+    function loop() {
+      if (!enabled) return;
+      network.redraw();
+      requestAnimationFrame(loop);
+    }
+
+    var btn = document.getElementById("pr-anim-toggle");
+    if (btn) {
+      btn.addEventListener("click", function () {
+        if (enabled) {
+          enabled = false;
+          surfers = [];
+          btn.textContent = "Start animation";
+          btn.style.background = "#1f77b4";
+          network.redraw();
+        } else {
+          enabled = true;
+          surfers = [];
+          while (surfers.length < numSurfers) spawn();
+          btn.textContent = "Stop animation";
+          btn.style.background = "#d62728";
+          loop();
+        }
+      });
+    }
+  }
+});
+</script>
+"""
+
 HIGHLIGHT_JS = """
 <script>
 document.addEventListener("DOMContentLoaded", function () {
@@ -144,6 +328,7 @@ document.addEventListener("DOMContentLoaded", function () {
         '<div>Degree: <b>' + info.degree + '</b> ' +
           '<span style="color:#666;">(in ' + info.in_deg +
           ' / out ' + info.out_deg + ')</span></div>' +
+        '<div>Degree centrality: <b>' + info.degree_centrality + '</b></div>' +
         '<div>PageRank: <b>' + info.pagerank + '</b></div>' +
         '<div>Betweenness: <b>' + info.betweenness + '</b></div>' +
         '<div>Hub: <b>' + info.hub + '</b> &middot; ' +
@@ -331,6 +516,7 @@ def plot_interactive_graph(
         return f"{v:.4f}" if abs(v) < 0.01 else f"{v:.3f}"
 
     node_info: Dict[str, Dict] = {}
+    pagerank_raw: Dict[str, float] = {}
     icon_codes = {1: "\uf544", 0: "\uf007"}  # FA5: robot, user
     for n in sub.nodes():
         lbl = sub.nodes[n].get("label", -1)
@@ -344,6 +530,7 @@ def plot_interactive_graph(
         lk_row = link_lookup.get(n, {})
         in_d = int(cm_row.get("in_degree", 0) or 0)
         out_d = int(cm_row.get("out_degree", 0) or 0)
+        deg_cent = float(cm_row.get("degree_centrality", 0.0) or 0.0)
         betw = float(cm_row.get("betweenness_centrality", 0.0) or 0.0)
         clust = float(cm_row.get("clustering_coeff", 0.0) or 0.0)
         pr = float(lk_row.get("pagerank", 0.0) or 0.0)
@@ -352,6 +539,7 @@ def plot_interactive_graph(
         title = (
             f"<b>{kind}</b> &middot; community {comm}<br>"
             f"Degree: {deg} (in {in_d} / out {out_d})<br>"
+            f"Degree centrality: {_fmt(deg_cent)}<br>"
             f"PageRank: {_fmt(pr)}<br>"
             f"Betweenness: {_fmt(betw)}<br>"
             f"Hub: {_fmt(hub)} &middot; Authority: {_fmt(auth)}<br>"
@@ -360,12 +548,14 @@ def plot_interactive_graph(
         node_info[str(n)] = {
             "kind": kind, "community": comm,
             "degree": deg, "in_deg": in_d, "out_deg": out_d,
+            "degree_centrality": _fmt(deg_cent),
             "pagerank": _fmt(pr),
             "betweenness": _fmt(betw),
             "hub": _fmt(hub),
             "authority": _fmt(auth),
             "clustering": _fmt(clust),
         }
+        pagerank_raw[str(n)] = pr
         x, y = pos_scaled[n]
         if lbl in icon_codes:
             net.add_node(
@@ -403,6 +593,7 @@ def plot_interactive_graph(
         f"window.WEDGES = {json.dumps(wedge_data)};\n"
         f"window.WEDGE_R = {scale * 1.05};\n"
         f"window.NODE_INFO = {json.dumps(node_info)};\n"
+        f"window.PAGERANK_RAW = {json.dumps(pagerank_raw)};\n"
         "</script>\n"
     )
 
@@ -411,7 +602,8 @@ def plot_interactive_graph(
     html = html.replace("</head>", FA_HEAD + "</head>")
     html = html.replace(
         "</body>",
-        data_js + legend_html + INFO_PANEL_HTML + HIGHLIGHT_JS + "</body>",
+        data_js + legend_html + INFO_PANEL_HTML + PR_ANIM_HTML
+        + HIGHLIGHT_JS + PR_ANIM_JS + "</body>",
     )
     path.write_text(html, encoding="utf-8")
 
