@@ -31,6 +31,44 @@ FA_HEAD = (
     'href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">\n'
 )
 
+LAYOUT_FIX_CSS = """
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+body > center,
+body > h1,
+body .card > center,
+body .card h1 {
+  display: none !important;
+}
+
+body .card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0;
+}
+
+body .card-body {
+  padding: 0 !important;
+}
+
+#mynetwork {
+  width: 100% !important;
+  height: 100vh !important;
+  border: 0 !important;
+  float: none !important;
+}
+</style>
+"""
+
 INFO_PANEL_HTML = """
 <div id="node-info-panel" style="position:fixed;bottom:12px;left:12px;
      background:#ffffff;border:1px solid #ddd;border-radius:6px;
@@ -629,7 +667,11 @@ def plot_interactive_graph(
 
     legend_html = LEGEND_HTML_TEMPLATE.format(bot=BOT_COLOR, human=HUMAN_COLOR)
     html = path.read_text(encoding="utf-8")
-    html = html.replace("</head>", FA_HEAD + "</head>")
+    html = html.replace("</head>", FA_HEAD + LAYOUT_FIX_CSS + "</head>")
+    html = html.replace(
+        '<div id="mynetwork" class="card-body"></div>',
+        '<div id="mynetwork"></div>',
+    )
     html = html.replace(
         "</body>",
         data_js + legend_html + INFO_PANEL_HTML + PR_ANIM_HTML
