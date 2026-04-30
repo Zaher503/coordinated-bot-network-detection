@@ -8,7 +8,7 @@
 
 ## Abstract
 
-This report investigates the detection of coordinated bot networks on Twitter, a critical challenge in mitigating online misinformation and discourse manipulation. By modeling Twitter as a directed graph, we apply fundamental social network analysis concepts, including degree and betweenness centrality, PageRank, HITS (Hubs and Authorities), and Louvain community detection. Our approach integrates these structural features into a machine learning pipeline using Random Forest and Logistic Regression classifiers. Evaluated across five benchmark datasets, our methodology demonstrates that structural signatures—specifically high out-degree, near-zero clustering coefficients, and involvement in dense bot-majority clusters—are highly predictive of automated behavior. We propose several mitigation strategies, including community-level suspension and PageRank-based dampening, to disrupt the topology of coordinated bot networks.
+This report investigates the detection of coordinated bot networks on Twitter, a critical challenge in mitigating online misinformation and discourse manipulation. By modeling Twitter as a directed graph, we apply fundamental social network analysis concepts, including degree and betweenness centrality, PageRank, HITS (Hubs and Authorities), and Louvain community detection. Our approach combines this structural analysis with a separate metadata-based machine learning pipeline using Random Forest and Logistic Regression classifiers. Evaluated across five benchmark datasets, our methodology demonstrates that structural signatures—specifically high out-degree, near-zero clustering coefficients, and involvement in dense bot-majority clusters—are highly predictive of automated behavior. We propose several mitigation strategies, including community-level suspension and PageRank-based dampening, to disrupt the topology of coordinated bot networks.
 
 ## 1. Introduction
 
@@ -46,7 +46,7 @@ We compute a suite of graph metrics for every node in the network. This includes
 Using the Louvain method, we identify clusters of accounts with high internal link density. We then calculate a "Bot Density" score for each community. Communities that cross a certain threshold (e.g., 70% labeled bots) are flagged as coordinated clusters. This allows us to move from individual account detection to **cluster-level detection**.
 
 ### 3.3 Machine Learning Classification
-We synthesize the graph-based features with account metadata (e.g., account age, tweet frequency) to train a **Random Forest classifier**. The forest of decision trees captures non-linear interactions between features—for example, the combination of a low clustering coefficient and a high Hub score is a potent indicator of a coordinated amplifier bot.
+We use account metadata and derived behavioral ratios (e.g., account age, follower/friend balance, tweet frequency) to train a **Random Forest classifier**. The forest of decision trees captures non-linear interactions between these profile-level features while the graph pipeline remains a separate analysis layer for interpreting coordination patterns.
 
 ### 3.4 Mitigation Strategies
 Based on our analysis, we propose three tactical solutions:
@@ -57,7 +57,7 @@ Based on our analysis, we propose three tactical solutions:
 ## 4. Conclusion and Future Work
 
 ### 4.1 Conclusion
-This project demonstrates that coordinated bot networks leave distinct structural footprints in the social graph. By applying concepts of centrality, link analysis, and community detection, we can identify these networks with high precision. Our Random Forest model, enriched with graph features, successfully distinguishes between human users and various classes of social spambots. The results underscore that **network structure is a more robust signal for detection than content alone**, especially as generative AI makes text-based detection increasingly unreliable.
+This project demonstrates that coordinated bot networks leave distinct structural footprints in the social graph. By applying concepts of centrality, link analysis, and community detection, we can identify these networks with high precision. Our Random Forest model uses account metadata and derived activity ratios for classification, while the graph analysis provides the structural context needed to understand coordinated behavior. The results underscore that combining lightweight account-level signals with explicit network analysis is a practical alternative to content-heavy detection, especially as generative AI makes text-based detection increasingly unreliable.
 
 ### 4.2 Future Work
 Future iterations of this research could integrate:

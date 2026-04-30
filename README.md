@@ -13,7 +13,7 @@ We apply a multi-layered analysis pipeline:
 - **Network structure** — degree, betweenness centrality, and clustering coefficients to characterize bot vs. human behavior
 - **Community detection** — Louvain algorithm to surface coordinated bot clusters
 - **Link analysis** — PageRank and HITS (hubs/authorities) to measure influence amplification
-- **Machine learning** — Random Forest + Logistic Regression classifier trained on graph + metadata features
+- **Machine learning** — Random Forest + Logistic Regression classifier trained on account metadata + derived ratios
 
 The result is a reproducible, end-to-end Python pipeline that identifies coordinated bot clusters with high precision and proposes data-grounded strategies for reducing bot-driven manipulation on social media platforms.
 
@@ -288,9 +288,7 @@ Louvain community detection on the undirected projection. Reports bot-fraction p
 - **HITS** — hub bots point to authority bot accounts; splits the coordinated network into amplifiers and targets
 
 ### Step 6 — Bot Detection Classifier (`src/bot_detector.py`)
-Feature vector per node: network metrics (degree centrality, in/out-degree, betweenness, clustering, PageRank, HITS hub/authority) + account metadata (follower/friend counts, tweet count, account age, profile flags) + derived ratios (follower/friend ratio, tweets/day).
-
-> Note: `community_bot_fraction` is computed and reported per community for analysis, but is **not** used as a classifier feature — it would leak held-out labels (a node's value depends on labels of other nodes in the same Louvain community).
+Feature vector per node: account metadata (follower/friend counts, tweet count, account age, profile flags) + derived ratios (follower/friend ratio, tweets/day). Graph metrics are still computed for analysis and visualization, but are not fed into the ML models.
 
 Models: **Logistic Regression** (baseline) + **Random Forest** (primary, 200 trees).
 
@@ -300,7 +298,7 @@ Evaluation protocol:
 3. Train final Random Forest on the full 80% train set, then **evaluate once on the untouched 20% holdout** for an unbiased generalisation estimate.
 
 ### Step 6b — Cross-dataset Evaluation (optional)
-Enabled with `--cross-validate-on-caverlee`. After training on the primary dataset, rebuilds the full pipeline (graph → centrality → link analysis → community → feature matrix) on caverlee-2011 and evaluates the trained classifier on it. Tests whether features learned on one dataset transfer to a different sampling era and labelling scheme.
+Enabled with `--cross-validate-on-caverlee`. After training on the primary dataset, rebuilds the graph-analysis pipeline on caverlee-2011 and evaluates the metadata-only classifier on caverlee account records. Tests whether features learned on one dataset transfer to a different sampling era and labelling scheme.
 
 ### Step 6c — Cache Intermediates
 Pickles `G`, `cent_df`, `link_df`, `partition`, `comm_stats`, and `fi_df` to `data/cache/<dataset>.pkl`. This avoids re-running the full pipeline every time you want to re-render the interactive HTML — `scripts/regen_html.py` and `start_interactive.sh` read from this cache.
@@ -316,7 +314,7 @@ Generates the static figures below in `data/figures/<dataset>/`. The interactive
 | `hits_distribution.png` | Hub and authority score KDE: bots vs. humans |
 | `community_detection.png` | Network graph coloured by community + bot label |
 | `subgraph_bot_vs_human.png` | Side-by-side: densest bot cluster vs. human cluster |
-| `feature_importance.png` | Random Forest feature importance bar chart |
+| `feature_importance.png` | Random Forest feature importance bar chart for metadata-only ML features |
 | `interactive.html` | Interactive pyvis graph (see *Interactive HTML graph* above) |
 
 ---

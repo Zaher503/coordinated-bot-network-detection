@@ -41,7 +41,7 @@ from src.centrality import compute_centrality, summary_stats, top_nodes
 from src.link_analysis import compute_link_analysis
 from src.community import detect_communities, annotate_graph_communities
 from src.bot_detector import (
-    build_feature_matrix, cross_validate_models,
+    build_ml_feature_matrix, cross_validate_models,
     train_final_model, feature_importances, evaluate_on_holdout,
     split_train_holdout,
 )
@@ -207,8 +207,7 @@ def main() -> None:
         logger.info("STEP 6 — Bot detection classifier")
         logger.info("=" * 60)
 
-        feat_df = build_feature_matrix(cent_df, link_df, comm_stats,
-                                       partition, users_df)
+        feat_df = build_ml_feature_matrix(users_df)
 
         logger.info(f"Feature matrix shape: {feat_df.shape}")
 
@@ -251,8 +250,7 @@ def main() -> None:
                     c_cent = compute_centrality(caverlee_G, betweenness_k=args.betweenness_k)
                     c_link = compute_link_analysis(caverlee_G)
                     c_part, c_comm, _ = detect_communities(caverlee_G)
-                    c_feat = build_feature_matrix(c_cent, c_link, c_comm,
-                                                  c_part, caverlee_users)
+                    c_feat = build_ml_feature_matrix(caverlee_users)
                     report = evaluate_on_holdout(model, c_feat)
                     logger.info(
                         f"Caverlee-2011 holdout:"

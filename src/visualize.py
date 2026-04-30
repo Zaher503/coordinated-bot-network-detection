@@ -390,7 +390,7 @@ if __name__ == "__main__":
     from src.centrality import compute_centrality
     from src.link_analysis import compute_link_analysis
     from src.community import detect_communities, annotate_graph_communities
-    from src.bot_detector import (build_feature_matrix, train_final_model,
+    from src.bot_detector import (build_ml_feature_matrix, train_final_model,
                                    feature_importances)
 
     users = load_all()
@@ -402,7 +402,7 @@ if __name__ == "__main__":
     partition, comm_stats, mod = detect_communities(G)
     annotate_graph_communities(G, partition)
 
-    feat_df = build_feature_matrix(cent, link, comm_stats, partition, users)
+    feat_df = build_ml_feature_matrix(users)
     model = train_final_model(feat_df)
     fi = feature_importances(model)
 

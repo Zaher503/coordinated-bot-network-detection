@@ -5,10 +5,6 @@ Machine-learning classifier for coordinated Twitter bot detection.
 
 Feature vector per node
 -----------------------
-Network features (from centrality + link analysis + community):
-  degree_centrality, in_degree, out_degree, betweenness_centrality,
-  clustering_coeff, pagerank, hub_score, authority_score, community_bot_fraction
-
 Account metadata (from dataset):
   statuses_count, followers_count, friends_count, favourites_count,
   listed_count, account_age_days, default_profile, default_profile_image,
@@ -31,7 +27,7 @@ Evaluation
 from __future__ import annotations
 
 import logging
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Tuple
 
 import numpy as np
 import pandas as pd
@@ -57,17 +53,6 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(name)s | %(mes
 # Feature columns
 # ─────────────────────────────────────────────────────────────────────────────
 
-NETWORK_FEATURES = [
-    "degree_centrality",
-    "in_degree",
-    "out_degree",
-    "betweenness_centrality",
-    "clustering_coeff",
-    "pagerank",
-    "hub_score",
-    "authority_score",
-]
-
 METADATA_FEATURES = [
     "statuses_count",
     "followers_count",
@@ -87,50 +72,33 @@ DERIVED_FEATURES = [
     "tweets_per_day",
 ]
 
-ALL_FEATURES = NETWORK_FEATURES + METADATA_FEATURES + DERIVED_FEATURES
+ML_FEATURES = METADATA_FEATURES + DERIVED_FEATURES
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Feature engineering
 # ─────────────────────────────────────────────────────────────────────────────
 
-def build_feature_matrix(
-    cent_df: pd.DataFrame,              # from centrality.compute_centrality()
-    link_df: pd.DataFrame,              # from link_analysis.compute_link_analysis()
-    comm_stats: pd.DataFrame,           # from community.detect_communities()
-    partition: Dict[str, int],          # node → community_id
-    users_df: pd.DataFrame,             # raw user metadata
-) -> pd.DataFrame:
+def build_ml_feature_matrix(users_df: pd.DataFrame) -> pd.DataFrame:
     """
-    Merge all computed features into one feature matrix indexed by node ID.
+    Build a metadata-only ML feature matrix indexed by user ID.
 
-    Returns DataFrame with columns = ALL_FEATURES + ['label']
+    Returns DataFrame with columns = ML_FEATURES + ['label']
     """
-    # 1. Start from centrality
-    df = cent_df.copy()
-
-    # 2. Join PageRank / HITS scores
-    if not link_df.empty:
-        link_cols = [c for c in ["pagerank", "hub_score", "authority_score"]
-                     if c in link_df.columns]
-        df = df.join(link_df[link_cols], how="left")
-
-    # 3. Community bot-fraction
-    if partition and not comm_stats.empty:
-        comm_bot_frac = comm_stats.set_index("community_id")["bot_fraction"].to_dict()
-        df["community_bot_fraction"] = pd.Series(
-            {n: comm_bot_frac.get(partition.get(n, -1), np.nan) for n in df.index}
-        )
-
-    # 4. Account metadata from users_df
     users_indexed = users_df.set_index("user_id")
+    df = pd.DataFrame(index=users_indexed.index)
+
     for col in METADATA_FEATURES:
         if col in users_indexed.columns:
             df[col] = users_indexed[col].reindex(df.index).values
         else:
             df[col] = np.nan
 
-    # 5. Derived ratios
+    if "label" in users_indexed.columns:
+        df["label"] = users_indexed["label"].reindex(df.index).values
+    else:
+        df["label"] = -1
+
     friends = df.get("friends_count", pd.Series(np.nan, index=df.index))
     followers = df.get("followers_count", pd.Series(np.nan, index=df.index))
     statuses = df.get("statuses_count", pd.Series(np.nan, index=df.index))
@@ -143,14 +111,13 @@ def build_feature_matrix(
         age > 0, statuses / (age + 1e-9), 0.0
     )
 
-    available_features = [f for f in ALL_FEATURES if f in df.columns]
-    missing = [f for f in ALL_FEATURES if f not in df.columns]
+    missing = [f for f in ML_FEATURES if f not in df.columns]
     if missing:
         logger.debug(f"Missing features (will be NaN): {missing}")
         for f in missing:
             df[f] = np.nan
 
-    return df[ALL_FEATURES + ["label"]].copy()
+    return df[ML_FEATURES + ["label"]].copy()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -217,7 +184,7 @@ def cross_validate_models(
     -------
     Dict of {model_name: DataFrame of per-fold metrics}
     """
-    X = feature_df[ALL_FEATURES].values
+    X = feature_df[ML_FEATURES].values
     y = feature_df["label"].values
 
     # Drop rows where label is unknown
@@ -268,7 +235,7 @@ def train_final_model(
     seed: int = 42,
 ) -> Pipeline:
     """Train a final model on the full dataset."""
-    X = feature_df[ALL_FEATURES].values
+    X = feature_df[ML_FEATURES].values
     y = feature_df["label"].values
     mask = y != -1
     X, y = X[mask], y[mask]
@@ -284,7 +251,7 @@ def evaluate_on_holdout(
     feature_df: pd.DataFrame,
 ) -> dict:
     """Evaluate a trained model on a separate holdout set."""
-    X = feature_df[ALL_FEATURES].values
+    X = feature_df[ML_FEATURES].values
     y = feature_df["label"].values
     mask = y != -1
     X, y = X[mask], y[mask]
@@ -318,7 +285,7 @@ def feature_importances(model: Pipeline) -> pd.DataFrame:
 
     importances = clf.feature_importances_
     df = pd.DataFrame({
-        "feature": ALL_FEATURES[:len(importances)],
+        "feature": ML_FEATURES[:len(importances)],
         "importance": importances,
     }).sort_values("importance", ascending=False).reset_index(drop=True)
     return df
@@ -340,7 +307,7 @@ if __name__ == "__main__":
     link = compute_link_analysis(G)
     partition, comm_stats, mod = detect_communities(G)
 
-    feat_df = build_feature_matrix(cent, link, comm_stats, partition, users)
+    feat_df = build_ml_feature_matrix(users)
     cv_results = cross_validate_models(feat_df)
     for model_name, df in cv_results.items():
         print(f"\n=== {model_name} ===")
