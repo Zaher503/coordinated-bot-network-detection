@@ -3,6 +3,14 @@
 **CECS 427 — Final Project**  
 California State University, Long Beach
 
+> **About this copy.** This was a **group** project. It is mirrored here from the
+> original team repository with the full commit history preserved, so every
+> contributor's work stays attributed to them. Original contributors: **Kien**,
+> **Luwuinnz**, **StormHooper**, and **Zaher Abbara**. Run `git log` for the
+> per-commit breakdown.
+>
+> The course rubric and the graded report have been removed from this copy.
+
 ---
 
 ## Overview
